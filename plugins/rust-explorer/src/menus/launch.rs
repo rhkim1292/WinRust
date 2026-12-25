@@ -79,16 +79,32 @@ pub(crate) fn ps_label() -> &'static str { t!("Открыть PowerShell зде�
 
 pub(crate) fn ps_admin_label() -> &'static str { t!("Открыть PowerShell от имени администратора", "Open PowerShell as administrator", ja: "管理者として PowerShell を開く", pt: "Abrir PowerShell como administrador", zh: "以管理员身份打开 PowerShell", es: "Abrir PowerShell como administrador", de: "PowerShell als Administrator öffnen", fr: "Ouvrir PowerShell en tant qu’administrateur", tr: "PowerShell'i yönetici olarak aç", tw: "以系統管理員身分開啟 PowerShell", uk: "Відкрити PowerShell від імені адміністратора") }
 
+/// Windows Terminal: the Store app's alias, else Scoop's copy.
 pub(crate) fn wt() -> Option<PathBuf> {
-    Some(PathBuf::from(env::var_os("LOCALAPPDATA")?).join(r"Microsoft\WindowsApps\wt.exe")).filter(|p| p.symlink_metadata().is_ok()) // an app alias: is_file() is false for it
+    env::var_os("LOCALAPPDATA")
+        .map(|v| PathBuf::from(v).join(r"Microsoft\WindowsApps\wt.exe"))
+        .filter(|p| p.symlink_metadata().is_ok()) // an app alias: is_file() is false for it
+        .or_else(|| scoop_exe(&scoop_roots(|v| env::var_os(v)), r"windows-terminal\current\wt.exe"))
 }
 
-/// Visual Studio Code, installed for this user or for everybody.
+/// Visual Studio Code, installed for this user or for everybody, else Scoop's copy.
 pub(crate) fn code() -> Option<PathBuf> {
     [("LOCALAPPDATA", r"Programs\Microsoft VS Code\Code.exe"), ("ProgramFiles", r"Microsoft VS Code\Code.exe")]
         .into_iter()
         .find_map(|(v, sub)| Some(PathBuf::from(env::var_os(v)?).join(sub)).filter(|p| p.is_file()))
+        .or_else(|| scoop_exe(&scoop_roots(|v| env::var_os(v)), r"vscode\current\Code.exe"))
 }
+
+/// Where Scoop keeps its programs: the user's folder, then the one for everybody. SCOOP and SCOOP_GLOBAL move them.
+fn scoop_roots(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Vec<PathBuf> {
+    [("SCOOP", "USERPROFILE"), ("SCOOP_GLOBAL", "ProgramData")]
+        .into_iter()
+        .filter_map(|(moved, base)| var(moved).filter(|v| !v.is_empty()).map(PathBuf::from).or_else(|| Some(PathBuf::from(var(base)?).join("scoop"))))
+        .collect()
+}
+
+/// `sub` (`app\current\program.exe`) in the first Scoop folder that has it.
+fn scoop_exe(roots: &[PathBuf], sub: &str) -> Option<PathBuf> { roots.iter().map(|r| r.join("apps").join(sub)).find(|p| p.is_file()) }
 
 pub(crate) fn term_label() -> &'static str { t!("Открыть в Терминале", "Open in Terminal", ja: "ターミナルで開く", pt: "Abrir no Terminal", zh: "在终端中打开", es: "Abrir en Terminal", de: "In Terminal öffnen", fr: "Ouvrir dans le terminal", tr: "Terminal'de aç", tw: "在終端機中開啟", uk: "Відкрити в Терміналі") }
 
@@ -175,6 +191,29 @@ mod launch_tests {
         assert_eq!(super::super::script_verbs(Path::new("x.ps1")), (false, true));
         assert_eq!(super::super::script_verbs(Path::new("x.exe")), (true, false));
         assert_eq!(super::super::script_verbs(Path::new("x.txt")), (false, false));
+    }
+    #[test]
+    fn scoop_folders_follow_its_variables() {
+        let var = |set: &'static [(&str, &str)]| move |v: &str| set.iter().find(|s| s.0 == v).map(|s| std::ffi::OsString::from(s.1));
+        let usual = scoop_roots(var(&[("USERPROFILE", r"C:\Users\me"), ("ProgramData", r"C:\ProgramData")]));
+        assert_eq!(usual, [PathBuf::from(r"C:\Users\me\scoop"), PathBuf::from(r"C:\ProgramData\scoop")]);
+        let moved = scoop_roots(var(&[("USERPROFILE", r"C:\Users\me"), ("SCOOP", r"D:\scoop"), ("SCOOP_GLOBAL", "")]));
+        assert_eq!(moved, [PathBuf::from(r"D:\scoop")]); // empty = not set, and no ProgramData to fall back to
+    }
+    #[test]
+    fn scoop_programs_are_found_in_the_first_folder_that_has_them() {
+        let base = env::temp_dir().join(format!("winrust-scoop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let roots = [base.join("user"), base.join("global")];
+        let sub = r"vscode\current\Code.exe";
+        let exe = |r: &PathBuf| r.join(r"apps\vscode\current\Code.exe");
+        assert_eq!(scoop_exe(&roots, sub), None);
+        for r in roots.iter().rev() {
+            std::fs::create_dir_all(exe(r).parent().unwrap()).unwrap();
+            std::fs::write(exe(r), b"x").unwrap();
+            assert_eq!(scoop_exe(&roots, sub), Some(exe(r)));
+        }
+        let _ = std::fs::remove_dir_all(&base);
     }
     #[test]
     fn editor_gets_all_files_as_separate_arguments() {
