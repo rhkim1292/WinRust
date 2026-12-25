@@ -280,6 +280,11 @@ mod tests {
     }
 
     #[test]
+    fn the_about_page_has_rows_when_it_is_read_alone() {
+        assert!(!pages_for(|i| i == ABOUT_PAGE)[ABOUT_PAGE].rows.is_empty());
+    }
+
+    #[test]
     fn the_arrangement_picture_maps_both_ways_and_keeps_displays_inside() {
         let mons = [display::Mon { x: 0, y: 0, w: 1920, h: 1080, primary: true }, display::Mon { x: 1920, y: 0, w: 1280, h: 1024, primary: false }];
         let bx = RECT { left: 100, top: 20, right: 500, bottom: 180 };
