@@ -50,6 +50,7 @@ mod shared; // the look files other programs may write
 mod second; // a bar on every other monitor
 mod drop_target; // files dropped on the bar as an OLE drop target: a file opens with the app under the button
 mod workarea; // the strip a monitor's bar reserves: pure geometry, testable on the host
+mod appbar; // the strips other programs' bars reserve while no Explorer runs
 mod barmon; // which monitor hosts the main bar (topbar-bar-monitor.txt)
 mod pinmatch; // which pin a window belongs to: pure, testable on the host
 mod start_pins; // Start menu Pinned Start Apps and Pinned Groups: pure, testable on the host

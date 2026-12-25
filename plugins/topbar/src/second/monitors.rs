@@ -112,11 +112,11 @@ pub(crate) unsafe fn drifted(primary: Option<([i32; 4], [i32; 4])>) -> bool {
         let bar_list = if enabled() { with_bar() } else { Vec::new() };
         let barred: Vec<[i32; 4]> = bar_list.iter().map(|&(m, _)| m).collect();
         let mut others: Vec<([i32; 4], [i32; 4], i32)> = bar_list
-            .into_iter()
-            .map(|(m, w)| (m, w, strip(m, real_bar(m))))
+            .into_iter().map(|(m, w)| (m, w, strip(m, real_bar(m))))
+            .map(|(m, w, s)| (m, crate::appbar::seen(m, work(m, s, at_top()), w), s))
             .collect();
         for (m, w) in free_work_areas(&barred) {
-            others.push((m, w, 0)); // whole monitor: nothing reserves a strip there
+            others.push((m, crate::appbar::seen(m, m, w), 0)); // whole monitor: nothing of ours reserves a strip there
         }
         workarea::drifted(primary, &others, at_top())
     })

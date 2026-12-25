@@ -121,6 +121,10 @@ pub(super) unsafe fn set_work_area(mut want: RECT) {
     let mon = MonitorFromRect(&want, MONITOR_DEFAULTTONEAREST);
     GetMonitorInfoW(mon, &mut mi);
     let cur = mi.rcWork;
+    // the desktop icon list below keeps to our own bar, as `desk_icons::ensure` does
+    let own = want;
+    let [left, top, right, bottom] = appbar::clear(sides(mi.rcMonitor), sides(want));
+    want = RECT { left, top, right, bottom };
     let changed = (cur.left, cur.top, cur.right, cur.bottom) != (want.left, want.top, want.right, want.bottom);
     if changed {
         // SPIF_SENDCHANGE waits for every top-level window (took ~3 s, #94): set quietly and post the notice instead
@@ -129,12 +133,21 @@ pub(super) unsafe fn set_work_area(mut want: RECT) {
     }
     // the desktop icon list too: with the bar on the top edge Explorer only keeps new icons (a file saved to the
     // Desktop) inside the work area when it knows it, otherwise they land behind the bar
-    desk_icons::apply(want);
+    desk_icons::apply(own);
     let refit_all = DISPLAY_AT.get() != 0 && now_ms().saturating_sub(DISPLAY_AT.get()) < 2500;
     if changed || refit_all {
         let wf = WorkFit { mon, screen: mi.rcMonitor, old: cur, want, refit_all };
         EnumWindows(Some(fit_maximized), &wf as *const WorkFit as isize);
     }
+}
+
+fn sides(r: RECT) -> [i32; 4] {
+    [r.left, r.top, r.right, r.bottom]
+}
+
+/// What our own bar leaves of the monitor `m`: all of it where there is none, or one that reserves nothing.
+pub(super) unsafe fn own_work(m: [i32; 4]) -> [i32; 4] {
+    if m == BAR_SCREEN.get() { cached_work(BAR_WORK.get()).map_or(m, sides) } else { second::reserved_work_area(m).unwrap_or(m) }
 }
 
 fn cached_work((left, top, right, bottom): (i32, i32, i32, i32)) -> Option<RECT> {
@@ -164,7 +177,7 @@ pub(super) unsafe fn work_area_drifted() -> bool {
     mi.cbSize = size_of::<MONITORINFO>() as u32;
     let hmon = MonitorFromRect(&want, MONITOR_DEFAULTTONEAREST);
     let main = (GetMonitorInfoW(hmon, &mut mi) != 0)
-        .then_some(([want.left, want.top, want.right, want.bottom], [mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom]));
+        .then(|| (appbar::clear(sides(mi.rcMonitor), sides(want)), sides(mi.rcWork)));
     second::drifted(main) // and every other monitor: a fullscreen app can reset one without touching the bar's (#601)
 }
 

@@ -6,7 +6,7 @@ use super::msg::{TRAY_DATA, tray_msg};
 /// WM_COPYDATA (dwData 0) from SHAppBarMessage: dwMessage at 0x28, then the handle to shell32's shared copy of the caller's
 /// APPBARDATA and the caller's pid: 8-byte handle at 0x30 + pid at 0x38 on x64 (0x40 bytes), WoW64 0x38 bytes with the
 /// handle at 0x2C and the pid at 0x30.
-pub(super) fn appbar_request(d: &[u8]) -> Option<(u32, usize, u32)> {
+pub(crate) fn appbar_request(d: &[u8]) -> Option<(u32, usize, u32)> {
     if d.len() < 0x34 {
         return None;
     }
@@ -36,12 +36,27 @@ pub(super) unsafe fn taskbar_strip() -> (u32, RECT) {
     }
 }
 
-/// Answers SHAppBarMessage(ABM_GETTASKBARPOS) when explorer's taskbar is not there (rs-shell). Apps that only add their
-/// tray icon when a taskbar exists (walk's NotifyIcon: Tailscale, #471) otherwise never call NIM_ADD. The reply goes into
-/// shell32's shared copy of the caller's APPBARDATA: uEdge at 0x0C, rc at 0x10. SHLockShared/SHUnlockShared map it.
+/// Answers SHAppBarMessage when explorer's taskbar is not there (rs-shell). ABM_GETTASKBARPOS: apps that only add their
+/// tray icon when a taskbar exists (walk's NotifyIcon: Tailscale, #471) otherwise never call NIM_ADD. The rest is other
+/// programs' bars reserving their strip (appbar.rs).
 pub(super) unsafe fn appbar_answer(d: &[u8]) -> LRESULT {
     let Some((msg, h, pid)) = appbar_request(d) else { return 0 };
-    if msg != ABM_GETTASKBARPOS || h == 0 || pid == 0 {
+    if msg == ABM_GETTASKBARPOS {
+        let (edge, rc) = taskbar_strip();
+        return appbar_reply(h, pid, edge, [rc.left, rc.top, rc.right, rc.bottom]);
+    }
+    let Some(data) = crate::appbar::data(d) else { return 0 };
+    let (said, rc) = crate::appbar::answer(msg, data);
+    if let Some(rc) = rc {
+        return appbar_reply(h, pid, data.edge, rc);
+    }
+    said as LRESULT
+}
+
+/// Writes an answer into shell32's shared copy of the caller's APPBARDATA: uEdge at 0x0C, rc at 0x10.
+/// SHLockShared/SHUnlockShared map it.
+unsafe fn appbar_reply(h: usize, pid: u32, edge: u32, rc: [i32; 4]) -> LRESULT {
+    if h == 0 || pid == 0 {
         return 0;
     }
     let lib = LoadLibraryW(wide("shlwapi.dll").as_ptr());
@@ -57,10 +72,9 @@ pub(super) unsafe fn appbar_answer(d: &[u8]) -> LRESULT {
     if p.is_null() {
         return 0;
     }
-    let (edge, rc) = taskbar_strip();
     let base = p as *mut u8;
     base.add(0x0C).cast::<u32>().write_unaligned(edge);
-    for (i, v) in [rc.left, rc.top, rc.right, rc.bottom].into_iter().enumerate() {
+    for (i, v) in rc.into_iter().enumerate() {
         base.add(0x10 + i * 4).cast::<i32>().write_unaligned(v);
     }
     unlock(p);
@@ -243,6 +257,9 @@ pub(crate) unsafe extern "system" fn tray_proc(hwnd: HWND, msg: u32, wp: WPARAM,
         // ourselves: nobody else does.
         let other = find_other("Shell_TrayWnd");
         if !other.is_null() {
+            if c.dw == 0 && c.cb >= 0x34 && !c.p.is_null() {
+                crate::appbar::forwarded(std::slice::from_raw_parts(c.p, c.cb as usize));
+            }
             let mut r = 0usize;
             SendMessageTimeoutW(other, msg, wp, lp, SMTO_ABORTIFHUNG, 300, &mut r);
             return r as LRESULT;

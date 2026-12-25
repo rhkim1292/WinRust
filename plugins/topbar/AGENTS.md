@@ -11,6 +11,7 @@ The taskbar replacement. `main.rs` declares modules, Win+X tables, and `main`, w
 | `edge.rs` | the pointer at the screen's edge: when the hidden dock comes back or leaves. |
 | `app_icon.rs` | The app-icon size rule, kept free of Windows calls so it can be tested on any host. |
 | `appmenu/` | the right click menu of a button and moving the bar between monitors. |
+| `appbar.rs` | other programs' appbars (YASB) while no Explorer runs: who registered, the strip each holds, and the work area without them. |
 | `apps/` | programs, shortcuts, package ids and their icons. |
 | `bar_click.rs` | primary bar click dispatch. |
 | `bar_input.rs` | mouse, wheel, button drag, and capture handlers for the main bar window. |
