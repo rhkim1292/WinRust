@@ -1,6 +1,6 @@
 //! Owner-draw menu measuring, painting, and native popup window framing.
 #![allow(unsafe_op_in_unsafe_fn)]
-use super::{bitmap_info, chrome, ours, parts, sc};
+use super::{Entry, bitmap_info, chrome, ours, parts, sc};
 use crate::ui::{fill, pal, text, ui_face};
 use std::{cell::Cell, ptr};
 use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::{Controls::*, WindowsAndMessaging::*}};
@@ -122,12 +122,35 @@ pub unsafe fn message(h: HWND, msg: u32, lp: LPARAM) -> bool {
     shape(); // every popup loses its frame, extension items included
     let Some(e) = ours(di.CtlType, di.itemData) else { return false };
     let (dc, r) = (di.hDC, di.rcItem);
+    // `dc` is the menu on screen: the row is made off screen and copied at once, or it blinks empty when the highlight moves
+    let (w, h) = (r.right - r.left, r.bottom - r.top);
+    let (mem, bmp) = (CreateCompatibleDC(dc), CreateCompatibleBitmap(dc, w, h));
+    if mem.is_null() || bmp.is_null() {
+        paint(dc, di, e);
+    } else {
+        let old = SelectObject(mem, bmp);
+        SetViewportOrgEx(mem, -r.left, -r.top, ptr::null_mut());
+        paint(mem, di, e);
+        BitBlt(dc, r.left, r.top, w, h, mem, r.left, r.top, SRCCOPY);
+        SelectObject(mem, old);
+    }
+    DeleteDC(mem);
+    DeleteObject(bmp);
+    if e.sub {
+        ExcludeClipRect(dc, r.left, r.top, r.right, r.bottom); // keeps the system from painting its own arrow over ours
+    }
+    true
+}
+
+/// One whole row, in the coordinates of `di`.
+unsafe fn paint(dc: HDC, di: &DRAWITEMSTRUCT, e: &Entry) {
+    let r = di.rcItem;
     fill(dc, r, pal().bg, 0);
-    if chrome::is_pad(e) { return true; }
+    if chrome::is_pad(e) { return; }
     if e.sep {
         let y = (r.top + r.bottom) / 2;
         fill(dc, RECT { left: r.left + sc(12), top: y, right: r.right - sc(12), bottom: y + 1 }, pal().line, 0);
-        return true;
+        return;
     }
     if di.itemState & ODS_SELECTED != 0 && !e.off {
         fill(dc, RECT { left: r.left + sc(4), top: r.top + sc(1), right: r.right - sc(4), bottom: r.bottom - sc(1) }, pal().hover, sc(8));
@@ -167,8 +190,52 @@ pub unsafe fn message(h: HWND, msg: u32, lp: LPARAM) -> bool {
     SelectObject(dc, old);
     DeleteObject(f_txt);
     DeleteObject(f_glyph);
-    if e.sub {
-        ExcludeClipRect(dc, r.left, r.top, r.right, r.bottom); // keeps the system from painting its own arrow over ours
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A row lower in the menu, drawn by `message` (off screen, then copied) and straight onto the target: same pixels.
+    #[test]
+    fn rows_made_off_screen_look_the_same_and_stay_in_their_place() {
+        const W: i32 = 240;
+        const H: i32 = 120;
+        unsafe {
+            let (m, sub) = (CreatePopupMenu(), CreatePopupMenu());
+            super::super::item(m, 1, "\u{E72C}", "Refresh\tF5", true);
+            super::super::submenu(m, "\u{E890}", "View", sub);
+            super::super::item_off(m, 2, "\u{E77F}", "Paste");
+            super::super::sep(m);
+            let screen = GetDC(ptr::null_mut());
+            let shot = |draw: &dyn Fn(HDC)| {
+                let (dc, bmp) = (CreateCompatibleDC(screen), CreateCompatibleBitmap(screen, W, H));
+                let old = SelectObject(dc, bmp);
+                PatBlt(dc, 0, 0, W, H, WHITENESS);
+                draw(dc);
+                SelectClipRgn(dc, ptr::null_mut()); // a submenu row excludes itself, and GetPixel fails there
+                let px: Vec<u32> = (0..W * H).map(|i| GetPixel(dc, i % W, i / W)).collect();
+                SelectObject(dc, old);
+                DeleteDC(dc);
+                DeleteObject(bmp);
+                px
+            };
+            for pos in 0..GetMenuItemCount(m) as u32 {
+                let mut mi = MENUITEMINFOW { cbSize: size_of::<MENUITEMINFOW>() as u32, fMask: MIIM_DATA, ..Default::default() };
+                assert_ne!(GetMenuItemInfoW(m, pos, 1, &mut mi), 0);
+                for state in [0, ODS_SELECTED] {
+                    let r = RECT { left: 10, top: 40, right: 230, bottom: 80 };
+                    let di = |dc| DRAWITEMSTRUCT { CtlType: ODT_MENU, itemState: state, hDC: dc, rcItem: r, itemData: mi.dwItemData, ..Default::default() };
+                    let copied = shot(&|dc| assert!(message(ptr::null_mut(), WM_DRAWITEM, &di(dc) as *const _ as LPARAM)));
+                    let direct = shot(&|dc| paint(dc, &di(dc), ours(ODT_MENU, mi.dwItemData).unwrap()));
+                    assert!(copied == direct, "row {pos}, state {state}");
+                    assert!(copied[..(W * 40) as usize].iter().all(|&c| c == 0xFFFFFF), "row {pos} drew above itself");
+                    assert_eq!(copied[(W * 41 + 11) as usize], pal().bg);
+                }
+            }
+            ReleaseDC(ptr::null_mut(), screen);
+            DestroyMenu(m);
+            super::super::ITEMS.with_borrow_mut(Vec::clear);
+        }
     }
-    true
 }
