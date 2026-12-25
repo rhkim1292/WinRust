@@ -4,6 +4,7 @@ use super::{fileop::wide, site::HIDDEN_VERBS};
 
 pub(super) const CMIC_MASK_ASYNCOK: u32 = 0x0010_0000;
 pub(super) const CMIC_MASK_NOASYNC: u32 = 0x0000_0100;
+pub(super) const CMIC_MASK_UNICODE: u32 = 0x0000_4000;
 pub(super) const QUERY_TIMEOUT_MS: u64 = 4_000;
 
 #[derive(Clone)]
@@ -177,12 +178,16 @@ pub(super) unsafe extern "system" fn menu_host_proc(h: windows_sys::Win32::Found
 }
 
 /// `wait`: CMIC_MASK_ASYNCOK on a thread with a message loop, CMIC_MASK_NOASYNC on one that ends after the call.
-pub(super) unsafe fn invoke_shell_verb(cm: &IContextMenu, hwnd: HWND, id: i32, pt: POINT, wait: u32) -> Result<()> {
+/// `dir`: the folder of a background menu. Commands with `%V` take it from here and fail without it.
+pub(super) unsafe fn invoke_shell_verb(cm: &IContextMenu, hwnd: HWND, id: i32, pt: POINT, wait: u32, dir: Option<&PathBuf>) -> Result<()> {
+    let dir = dir.map(wide);
     let ci = CMINVOKECOMMANDINFOEX {
         cbSize: size_of::<CMINVOKECOMMANDINFOEX>() as u32,
-        fMask: CMIC_MASK_PTINVOKE | wait,
+        fMask: CMIC_MASK_PTINVOKE | wait | if dir.is_some() { CMIC_MASK_UNICODE } else { 0 },
         hwnd,
         lpVerb: PCSTR((id - 1) as usize as *const u8),
+        lpVerbW: PCWSTR((id - 1) as usize as *const u16),
+        lpDirectoryW: dir.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())),
         nShow: SW_SHOWNORMAL.0,
         ptInvoke: pt,
         ..Default::default()
