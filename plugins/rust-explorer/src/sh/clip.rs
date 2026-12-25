@@ -236,7 +236,9 @@ pub(super) fn selection_ui<T: Interface>(h: HWND, paths: &[PathBuf], desktop: bo
         if desktop && paths.is_empty() {
             // Right-click on empty desktop: the desktop folder's own background menu, with DesktopBackground\Shell extensions (#2584)
             let folder: IShellFolder = SHGetDesktopFolder()?;
-            return folder.CreateViewObject(h);
+            let menu: T = folder.CreateViewObject(h)?;
+            super::site::attach(&menu);
+            return Ok(menu);
         }
         let mut abs = Pidls(vec![]);
         for p in paths {
