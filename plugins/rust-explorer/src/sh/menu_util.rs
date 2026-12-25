@@ -1,6 +1,6 @@
 use std::{cell::RefCell, ffi::c_void, mem::size_of, path::PathBuf};
 use windows::{core::*, Win32::{Foundation::*, UI::{Shell::*, WindowsAndMessaging::*}}};
-use super::fileop::wide;
+use super::{fileop::wide, site::HIDDEN_VERBS};
 
 pub(super) const CMIC_MASK_ASYNCOK: u32 = 0x0010_0000;
 pub(super) const CMIC_MASK_NOASYNC: u32 = 0x0000_0100;
@@ -83,8 +83,16 @@ pub(super) fn is_plain_command(ftype: u32, has_submenu: bool, id: u32) -> bool {
     (1..=0x7FFF).contains(&id) && !has_submenu && (ftype & (MFT_SEPARATOR.0 | MFT_OWNERDRAW.0)) == 0
 }
 
-/// Replace the Shell's Home pin verbs without probing submenus, separators, or third-party owner-draw entries.
-pub(super) fn hide_shell_pins(cm: &IContextMenu, menu: HMENU) {
+/// Takes out what we replace or do not want: Windows' zip folder, its pins when ours are shown (`pins`), and on the
+/// desktop's own menu (`background`) the hidden commands.
+pub(super) fn tidy(cm: &IContextMenu, menu: HMENU, pins: bool, background: bool) {
+    unsafe { strip_system_zip(menu); }
+    if pins { hide_verbs(cm, menu, &["pintohome", "unpinfromhome"]); }
+    if background { hide_verbs(cm, menu, HIDDEN_VERBS); }
+}
+
+/// Remove the commands named in `verbs` without probing submenus, separators, or third-party owner-draw entries.
+pub(super) fn hide_verbs(cm: &IContextMenu, menu: HMENU, verbs: &[&str]) {
     unsafe {
         for pos in (0..GetMenuItemCount(Some(menu)).max(0)).rev() {
             let mut mi = MENUITEMINFOW { cbSize: size_of::<MENUITEMINFOW>() as u32, fMask: MIIM_FTYPE | MIIM_ID | MIIM_SUBMENU, ..Default::default() };
@@ -94,7 +102,7 @@ pub(super) fn hide_shell_pins(cm: &IContextMenu, menu: HMENU) {
             if cm.GetCommandString((mi.wID - 1) as usize, GCS_VERBW, None, PSTR(verb.as_mut_ptr().cast()), verb.len() as u32).is_err() { continue; }
             let end = verb.iter().position(|&c| c == 0).unwrap_or(verb.len());
             let verb = String::from_utf16_lossy(&verb[..end]);
-            if verb.eq_ignore_ascii_case("pintohome") || verb.eq_ignore_ascii_case("unpinfromhome") {
+            if verbs.iter().any(|v| verb.eq_ignore_ascii_case(v)) {
                 let _ = DeleteMenu(menu, pos as u32, MF_BYPOSITION);
             }
         }

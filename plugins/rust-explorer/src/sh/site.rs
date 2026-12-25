@@ -3,6 +3,9 @@
 use std::ffi::c_void;
 use windows::{core::*, Win32::{Foundation::*, System::{Com::{IServiceProvider, IServiceProvider_Impl}, Ole::IObjectWithSite}, UI::Shell::{Common::ITEMIDLIST, *}}};
 
+/// Commands left out of the desktop's full menu: "Open with Visual Studio", which has no project to open there.
+pub(super) const HIDDEN_VERBS: &[&str] = &["AnyCode"];
+
 #[implement(IServiceProvider, IFolderView)]
 struct DeskSite;
 
@@ -61,8 +64,8 @@ impl IFolderView_Impl for DeskSite_Impl {
 mod tests {
     use super::*;
     use std::path::Path;
-    use windows::Win32::System::Com::CoTaskMemFree;
-    use super::super::known_dir;
+    use windows::Win32::{System::Com::CoTaskMemFree, UI::WindowsAndMessaging::*};
+    use super::super::{known_dir, menu_util::hide_verbs};
 
     #[test]
     fn the_site_answers_with_the_desktop_folder_and_nothing_else() {
@@ -77,6 +80,32 @@ mod tests {
             let path = name.to_string().unwrap();
             CoTaskMemFree(Some(name.0 as *const c_void));
             assert_eq!(Path::new(&path), known_dir(&FOLDERID_Desktop).unwrap());
+        }
+    }
+
+    /// Two commands, "keep" and "AnyCode".
+    #[implement(IContextMenu)]
+    struct Fake;
+    impl IContextMenu_Impl for Fake_Impl {
+        fn QueryContextMenu(&self, _: HMENU, _: u32, _: u32, _: u32, _: u32) -> HRESULT { S_OK }
+        fn InvokeCommand(&self, _: *const CMINVOKECOMMANDINFO) -> Result<()> { no() }
+        fn GetCommandString(&self, id: usize, _: u32, _: *const u32, out: PSTR, _: u32) -> Result<()> {
+            let v: Vec<u16> = ["keep", "AnyCode"][id].encode_utf16().chain([0]).collect();
+            unsafe { std::ptr::copy_nonoverlapping(v.as_ptr(), out.0.cast(), v.len()); }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn hidden_commands_leave_the_menu_and_the_others_stay() {
+        let cm: IContextMenu = Fake.into();
+        unsafe {
+            let m = CreatePopupMenu().unwrap();
+            AppendMenuW(m, MF_STRING, 1, w!("Keep")).unwrap();
+            AppendMenuW(m, MF_STRING, 2, w!("Open with &Visual Studio")).unwrap();
+            hide_verbs(&cm, m, HIDDEN_VERBS);
+            assert_eq!((GetMenuItemCount(Some(m)), GetMenuItemID(m, 0)), (1, 1));
+            DestroyMenu(m).unwrap();
         }
     }
 }
