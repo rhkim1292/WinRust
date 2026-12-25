@@ -2,6 +2,7 @@
 //! that every WinRust program reads. The bar creates most of them elevated; it lets users write them (topbar/src/shared.rs),
 //! an older bar does not, and then a change is refused with a note.
 use super::*;
+use winrust_common::search_theme;
 use winrust_common::style::{self as st, ALL, AUTOHIDES, CORNERS, ICON_SIZES, OPACITIES, PALS, SIDES};
 
 /// The gallery: GALLERY_COLS cards a line, each line two rows tall.
@@ -13,7 +14,7 @@ fn write_denied_note() {
     note(t!("Этот параметр пока закрыт для записи: обновите и перезапустите панель задач WinRust.", "This setting cannot be written yet: update and restart the WinRust taskbar.", ja: "この設定はまだ書き込めません。WinRust タスクバーを更新して再起動してください。", pt: "Ainda não é possível gravar: atualize e reinicie a barra WinRust.", zh: "暂时无法写入：请更新并重启 WinRust 任务栏。", es: "Aún no se puede guardar: actualiza y reinicia la barra de WinRust.", de: "Noch nicht beschreibbar: WinRust-Taskleiste aktualisieren und neu starten.", fr: "Écriture impossible : mettez à jour et relancez la barre WinRust.", tr: "Henüz yazılamıyor: WinRust çubuğunu güncelleyip yeniden başlatın.", tw: "暫時無法寫入：請更新並重新啟動 WinRust 工作列。", ko: "아직 쓸 수 없습니다. WinRust 작업 표시줄을 업데이트하고 다시 시작하세요.", uk: "Цей параметр поки закритий для запису: оновіть і перезапустіть панель завдань WinRust.").to_string());
 }
 
-/// The icon variant and corner rows shared on Personalization (`Op::Look(7..=8)`).
+/// The icon variant, corner and search theme rows on Personalization (`Op::Look(7..=9)`).
 pub(super) fn personal_rows() -> Vec<Row> {
     fn row(label: &str, value: fn() -> String, id: u8) -> Row {
         Row::Cycle(label.into(), value, Op::Look(id))
@@ -21,6 +22,8 @@ pub(super) fn personal_rows() -> Vec<Row> {
     vec![
         row(t!("Значки программ", "App icons", ja: "アプリのアイコン", pt: "Ícones dos aplicativos", zh: "应用图标", es: "Iconos de las apps", de: "App-Symbole", fr: "Icônes des applications", tr: "Uygulama simgeleri", tw: "應用程式圖示", ko: "앱 아이콘", uk: "Значки програм"), value::<7>, 7),
         row(t!("Углы", "Corners", ja: "角の形", pt: "Cantos", zh: "边角", es: "Esquinas", de: "Ecken", fr: "Coins", tr: "Köşeler", tw: "邊角", ko: "모서리", uk: "Кути"), value::<8>, 8),
+        Row::Hint(Box::new(row(t!("Тема поиска", "Search theme", ja: "検索のテーマ", pt: "Tema da busca", zh: "搜索主题", es: "Tema de la búsqueda", de: "Design der Suche", fr: "Thème de la recherche", tr: "Arama teması", tw: "搜尋主題", ko: "검색 테마", uk: "Тема пошуку"), value::<9>, 9)),
+            t!("Карточка поиска (Alt+Space). Темы — текстовые файлы в %APPDATA%\\WinRust\\search-themes", "The search card (Alt+Space). Themes are text files in %APPDATA%\\WinRust\\search-themes", ja: "検索カード（Alt+Space）。テーマは %APPDATA%\\WinRust\\search-themes のテキスト ファイルです", pt: "O cartão de busca (Alt+Space). Os temas são arquivos de texto em %APPDATA%\\WinRust\\search-themes", zh: "搜索卡片（Alt+Space）。主题是 %APPDATA%\\WinRust\\search-themes 中的文本文件", es: "La tarjeta de búsqueda (Alt+Space). Los temas son archivos de texto en %APPDATA%\\WinRust\\search-themes", de: "Die Suchkarte (Alt+Space). Designs sind Textdateien in %APPDATA%\\WinRust\\search-themes", fr: "La carte de recherche (Alt+Space). Les thèmes sont des fichiers texte dans %APPDATA%\\WinRust\\search-themes", tr: "Arama kartı (Alt+Space). Temalar %APPDATA%\\WinRust\\search-themes içindeki metin dosyalarıdır", tw: "搜尋卡片（Alt+Space）。主題是 %APPDATA%\\WinRust\\search-themes 中的文字檔", ko: "검색 카드(Alt+Space). 테마는 %APPDATA%\\WinRust\\search-themes의 텍스트 파일입니다", uk: "Картка пошуку (Alt+Space). Теми — текстові файли в %APPDATA%\\WinRust\\search-themes").into()),
     ]
 }
 
@@ -87,6 +90,12 @@ pub(super) fn choices(id: u8) -> (Vec<String>, Option<usize>) {
             t!("Скруглённые", "Rounded", ja: "丸い", pt: "Arredondados", zh: "圆角", es: "Redondeadas", de: "Abgerundet", fr: "Arrondis", tr: "Yuvarlak", tw: "圓角", ko: "둥글게", uk: "Заокруглені").into(),
             t!("Прямые", "Square", ja: "四角い", pt: "Retos", zh: "直角", es: "Rectas", de: "Eckig", fr: "Droits", tr: "Köşeli", tw: "直角", ko: "각지게", uk: "Прямі").into(),
         ], CORNERS.iter().position(|&c| c == st::corners())),
+        9 => {
+            let mut list = search_theme::names();
+            let cur = search_theme::chosen().and_then(|c| list.iter().position(|n| *n == c));
+            list.insert(0, t!("Стиль WinRust", "WinRust style", ja: "WinRust のスタイル", pt: "Estilo do WinRust", zh: "WinRust 风格", es: "Estilo de WinRust", de: "WinRust-Stil", fr: "Style WinRust", tr: "WinRust stili", tw: "WinRust 風格", ko: "WinRust 스타일", uk: "Стиль WinRust").into());
+            (list, Some(cur.map_or(0, |i| i + 1)))
+        }
         _ => (vec![t!("Вместе с программами", "With the apps", ja: "アプリと一緒", pt: "Com os aplicativos", zh: "与应用在一起", es: "Con las apps", de: "Bei den Apps", fr: "Avec les applications", tr: "Uygulamalarla", tw: "與應用程式一起", ko: "앱과 함께", uk: "Разом із програмами").into(), t!("В самом углу", "In the corner", ja: "隅に配置", pt: "No canto", zh: "放在角落", es: "En la esquina", de: "In der Ecke", fr: "Dans le coin", tr: "Köşede", tw: "放在角落", ko: "모서리", uk: "У самому кутку").into()], Some(st::start_left() as usize)),
     }
 }
@@ -102,6 +111,7 @@ pub(super) fn choose(id: u8, i: usize) {
         6 => st::try_set_start_left(i == 1),
         7 => winrust_common::icons::try_set_variant(i as u8),
         8 => CORNERS.get(i).copied().map_or(Ok(()), st::try_set_corners),
+        9 => search_theme::choose(i.checked_sub(1).and_then(|i| search_theme::names().into_iter().nth(i)).as_deref()),
         _ => return,
     };
     if res.is_err() {
