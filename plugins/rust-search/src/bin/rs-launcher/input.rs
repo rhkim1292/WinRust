@@ -1,6 +1,7 @@
 use crate::*;
 
 pub(crate) fn move_sel(delta: isize) {
+    let rows = look().max_rows;
     st(|s| {
         if s.results.is_empty() || s.rename.is_some() {
             return;
@@ -9,8 +10,8 @@ pub(crate) fn move_sel(delta: isize) {
         if std::mem::replace(&mut s.sel, sel) != sel {
             s.set_stale(false); // picked among the rows on screen: Enter opens that one
         }
-        if s.sel >= s.top + MAX_ROWS {
-            s.top = s.sel + 1 - MAX_ROWS;
+        if s.sel >= s.top + rows {
+            s.top = s.sel + 1 - rows;
         }
         if s.sel < s.top {
             s.top = s.sel;
@@ -19,10 +20,11 @@ pub(crate) fn move_sel(delta: isize) {
 }
 
 pub(crate) fn row_at(y: i32) -> Option<usize> {
+    let k = look();
     st(|s| {
-        let rel = y as f32 - (history_h(s)+INPUT_H + PAD) as f32 * s.scale;
-        let row = (rel / (ROW_H as f32 * s.scale)).floor();
-        (s.purge.is_none() && rel >= 0.0 && (row as usize) < MAX_ROWS && s.top + (row as usize) < s.results.len()).then(|| s.top + row as usize)
+        let rel = y as f32 - (history_h(s) + k.rows_top()) as f32 * s.scale;
+        let row = (rel / (k.row_h as f32 * s.scale)).floor();
+        (s.purge.is_none() && rel >= 0.0 && (row as usize) < k.max_rows && s.top + (row as usize) < s.results.len()).then(|| s.top + row as usize)
     })
 }
 
@@ -80,22 +82,26 @@ pub(crate) unsafe fn text_changed(h: HWND) {
     InvalidateRect(h, null(), 0);
 }
 
-/// Fonts and frame of the current WinRust style: at start, and again when the topbar broadcasts a style change.
+/// Fonts and frame of the current look: at start, when the topbar or Settings broadcasts a style change, and when the
+/// theme file has changed since the card was last open.
 pub(crate) unsafe fn apply_style(main: HWND) {
+    reload_look();
+    let k = look();
     let scale = st(|s| s.scale);
     let font = |px: i32, weight: i32, face: &str| {
         CreateFontW(-((px as f32 * scale).round() as i32), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET as _, 0, 0, CLEARTYPE_QUALITY as _, 0, wide(face).as_ptr()) as isize
     };
-    let face = ui_face();
-    let fonts = [font(22, 400, face), font(16, 600, face), font(13, 400, face), font(20, 400, winrust_common::style::icon_face()), font(12, 400, face)];
+    let face = &k.font;
+    let fonts = [font(k.input_size, 400, face), font(k.title_size, k.title_weight, face), font(k.subtitle_size, 400, face), font(k.glyph_size, 400, winrust_common::style::icon_face()), font(12, 400, face)];
     for f in st(|s| std::mem::replace(&mut s.fonts, fonts)) {
         if f != 0 {
             DeleteObject(f as _);
         }
     }
     // Windows 11: rounded corners (square in the terminal and tiling styles), dark frame, border colour. Windows 10 rejects the corner attribute.
-    let square = style().square();
-    let (round, dark, border) = (if square { 1i32 } else { 2i32 }, !style().light() as i32, rgb(c_border()) as i32);
+    let square = k.corners == Corners::Square;
+    let round = match k.corners { Corners::Square => 1i32, Corners::Round => 2, Corners::Small => 3 };
+    let (dark, border) = (!k.light as i32, if k.show_border { rgb(k.border) as i32 } else { -2 }); // -2: DWMWA_COLOR_NONE
     let hr = DwmSetWindowAttribute(main, 33, &round as *const _ as _, 4);
     DwmSetWindowAttribute(main, 20, &dark as *const _ as _, 4);
     DwmSetWindowAttribute(main, 34, &border as *const _ as _, 4);

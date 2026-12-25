@@ -94,7 +94,7 @@ pub(crate) fn protected(p: &str) -> bool {
 pub(crate) fn menu_rect(s: &St, m: &MenuSt) -> (i32, i32, i32, i32) {
     let p = |v: i32| (v as f32 * s.scale).round() as i32;
     let (w, h) = (p(MENU_W), p(MENU_PAD) * 2 + m.len as i32 * p(MENU_ITEM_H));
-    let l = m.x.min(p(W) - w - p(6)).max(p(6));
+    let l = m.x.min(p(card_w(s)) - w - p(6)).max(p(6));
     let t = m.y.min(s.height.round() as i32 - h - p(6)).max(0);
     (l, t, l + w, t + h)
 }

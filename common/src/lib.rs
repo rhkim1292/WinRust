@@ -50,6 +50,7 @@ pub mod reg;
 pub mod content;
 pub mod extract;
 pub mod search;
+pub mod search_theme;
 pub mod settings;
 pub mod shortcuts;
 pub mod startup;

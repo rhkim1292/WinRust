@@ -2,6 +2,7 @@ use crate::*;
 
 pub(crate) type Rgb = (u8, u8, u8);
 // Colours of the WinRust style the topbar gear picks (normal, terminal, dock, tiling): the same palette as the bar.
+// The store windows use these; the search card takes its colours from `look()`, which a theme file can change.
 pub(crate) fn cr(c: u32) -> Rgb {
     (c as u8, (c >> 8) as u8, (c >> 16) as u8)
 }
@@ -33,18 +34,6 @@ pub(crate) fn c_faint() -> Rgb {
 pub(crate) fn c_menu_bg() -> Rgb {
     cr(mixc(pal().bg, pal().line, 0.5))
 }
-pub(crate) fn c_menu_hot() -> Rgb {
-    cr(pal().active)
-}
-
-// logical pixels; multiplied by the screen scale when used
-pub(crate) const W: i32 = 680;
-pub(crate) const INPUT_H: i32 = 64;
-pub(crate) const ROW_H: i32 = 52;
-pub(crate) const PAD: i32 = 8;
-pub(crate) const FOOT_H: i32 = 34;
-pub(crate) const MAX_ROWS: usize = 7;
-pub(crate) const RADIUS: i32 = 14;
 
 pub(crate) const T_DEBOUNCE: usize = 1;
 pub(crate) const T_ANIM: usize = 2;
@@ -187,13 +176,14 @@ pub(crate) fn run_labels(line: &str, src: Option<run::Src>) -> (String, String) 
 }
 
 pub(crate) fn target_height(s: &St) -> f32 {
-    let p = |v: i32| v as f32 * s.scale;
-    let rows = s.results.len().clamp(1, MAX_ROWS) as i32;
-    let base = p(history_h(s)) + if s.text.is_empty() && s.results.is_empty() { p(INPUT_H) } else { p(INPUT_H + PAD + rows * ROW_H + if s.results.is_empty() { PAD } else { FOOT_H }) };
+    let (p, k) = (|v: i32| v as f32 * s.scale, look());
+    let rows = s.results.len().clamp(1, k.max_rows) as i32;
+    let foot = if k.show_hints && !s.results.is_empty() { FOOT_H } else { k.rows_bottom };
+    let base = p(history_h(s)) + if s.text.is_empty() && s.results.is_empty() { p(k.input_h) } else { p(k.rows_top() + rows * k.row_h + foot) };
     if s.purge.is_some() {
-        p(history_h(s)+INPUT_H + PAD + PANEL_H)
+        p(history_h(s) + k.rows_top() + PANEL_H)
     } else if let Some(m) = &s.menu {
-        base.max(p(history_h(s)+INPUT_H + PAD + MENU_PAD * 2 + m.len as i32 * MENU_ITEM_H + 6))
+        base.max(p(history_h(s) + k.rows_top() + MENU_PAD * 2 + m.len as i32 * MENU_ITEM_H + 6))
     } else {
         base
     }

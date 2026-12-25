@@ -35,6 +35,7 @@ pub(crate) static ICONS_DONE: std::sync::Mutex<Vec<(String, isize)>> = std::sync
 /// (a switch drops the old one), so `ime_follow` is called from all of those places, not only at the start of a composition.
 pub(crate) unsafe fn place_ime(h: HWND) {
     use windows_sys::Win32::UI::Input::Ime::{CANDIDATEFORM, CFS_CANDIDATEPOS, CFS_POINT, COMPOSITIONFORM, ImmGetContext, ImmReleaseContext, ImmSetCandidateWindow, ImmSetCompositionWindow};
+    let k = look();
     let (scale, font, text, cursor, extra) = st(|s| (s.scale, s.fonts[F_INPUT], s.text.clone(), s.cursor(), history_h(s)));
     let p = |v: i32| (v as f32 * scale).round() as i32;
     let mut rc: RECT = zeroed();
@@ -45,13 +46,13 @@ pub(crate) unsafe fn place_ime(h: HWND) {
     let widths = editor::positions(dc, font, &text);
     ReleaseDC(h, dc);
     let left = st(|s| {
-        s.edit.offset = editor::scroll(s.edit.offset, widths[cursor], *widths.last().unwrap(), rc.right - p(86));
+        s.edit.offset = editor::scroll(s.edit.offset, widths[cursor], *widths.last().unwrap(), rc.right - p(k.input_left + k.input_right + 4));
         s.edit.offset
     });
-    let x = p(58) + widths[cursor] - left + p(2);
+    let x = p(k.input_left) + widths[cursor] - left + p(2);
     // the composition runs at the input row's baseline; the candidate list opens just under the whole input row, so neither
     // the card nor the typed text hides it (it used to start inside the input box, which read as "jumping to the top")
-    let (top, bottom) = (p(extra + INPUT_H / 2 - 12), p(extra + INPUT_H + 6));
+    let (top, bottom) = (p(extra + k.input_h / 2 - k.input_size / 2 - 1), p(extra + k.input_h + 6));
     let imc = ImmGetContext(h);
     if !imc.is_null() {
         let mut cf: COMPOSITIONFORM = zeroed();
@@ -117,7 +118,7 @@ pub(crate) unsafe fn ensure_icons(h: HWND) {
     });
     // a pending path is cached as 0 at once, so it is asked for only once even if its worker never returns
     let need: Vec<String> = st(|s| {
-        let need: Vec<String> = s.results.iter().skip(s.top).take(MAX_ROWS).filter(|p| !s.icons.contains_key(*p) && quick::split(p).is_none()).cloned().collect();
+        let need: Vec<String> = s.results.iter().skip(s.top).take(look().max_rows).filter(|p| !s.icons.contains_key(*p) && quick::split(p).is_none()).cloned().collect();
         need.iter().for_each(|p| _ = s.icons.insert(p.clone(), 0));
         need
     });

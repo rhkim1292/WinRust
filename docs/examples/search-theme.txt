@@ -1,0 +1,104 @@
+# A theme for the WinRust search card (Alt+Space).
+#
+# 1. Copy this file to %APPDATA%\WinRust\search-themes\ and give it the name you want to see in the list.
+# 2. Pick it in WinRust Settings > Personalization > Search theme.
+# 3. Change it here, save, and open the card again to see the result.
+#
+# One "setting = value" per line. Delete the # in front of a setting to use it. A setting you leave out keeps the value of the
+# WinRust style, and a line with a mistake is skipped. Sizes are in pixels at 100 % screen scale. The sizes below are the normal
+# ones, the colours are only samples.
+
+# --- Colours: #rrggbb or #rgb
+
+# The card, and the thin line around it and around the right-click menu
+#background = #1b1b1f
+#border = #3a3a42
+# Names, typed text and menu entries
+#text = #f2f2f5
+# Folders and other secondary text
+#dim = #9a9aa5
+# The caret, the marker on the selected row, and the small pictures of commands
+#accent = #7aa2f7
+# Behind the selected row
+#selected = #2d2d35
+# Behind the right-click menu, and behind its selected entry
+#menu = #26262c
+#menu_selected = #3a3a42
+# The line under the search box
+#divider = #3a3a42
+# The key hints at the bottom
+#hint = #6b6b76
+
+# These follow the colours above until you set them:
+#input = #f2f2f5
+#caret = #7aa2f7
+#placeholder = #6b6b76
+#title = #f2f2f5
+#selected_title = #ffffff
+#subtitle = #9a9aa5
+#selected_subtitle = #c0c0c8
+#glyph = #7aa2f7
+#selected_glyph = #ffffff
+#clock = #9a9aa5
+#scrollbar = #6b6b76
+
+# --- Text
+
+# Any font installed on this PC
+#font = Segoe UI Variable Text
+#input_size = 22
+#title_size = 16
+# 400 is regular, 600 semibold, 700 bold
+#title_weight = 600
+#subtitle_size = 13
+# The magnifier and the small pictures of commands
+#glyph_size = 20
+# What the empty search box says
+#placeholder_text = Search
+
+# --- Card
+
+#width = 680
+# square, small or round. Windows 11 has only these three.
+#corners = round
+# In percent, 30 to 100. It also fades the text.
+#opacity = 100
+#input_height = 64
+# Where the typed text starts, and how far from the right edge it ends
+#input_left = 58
+#input_right = 24
+
+# --- Results
+
+# How many show at once, 1 to 15
+#max_results = 7
+#row_height = 52
+# Space between the search box and the first row, and under the last row when the key hints are hidden
+#rows_gap = 8
+#rows_bottom = 8
+# From the edges of the card to the selected row's background, the space between two of those, and their corners
+#row_left = 8
+#row_right = 8
+#row_gap = 4
+#row_radius = 10
+# The icon, and where the icon and the text start
+#icon_size = 28
+#icon_left = 24
+#text_left = 66
+
+# --- Parts: on or off
+
+#show_border = on
+#show_magnifier = on
+#show_divider = on
+# The short coloured bar on the selected row
+#show_marker = on
+#show_key_hints = on
+# Recent files and recent searches while nothing is typed
+#show_recent = on
+# A thin bar on the right when there are more results than fit
+#show_scrollbar = off
+# The time, in the empty search box
+#show_clock = off
+# hh is 12 hours, HH 24 hours, mm minutes, ss seconds, tt AM or PM. Without it the clock uses Windows' own format.
+#clock_format = hh:mm tt

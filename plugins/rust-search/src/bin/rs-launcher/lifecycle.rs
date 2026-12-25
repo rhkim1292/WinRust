@@ -75,7 +75,7 @@ pub(crate) unsafe fn drop_gone(h: HWND) {
         // not under an open menu or a name box: they belong to a row
         if !s.recent || s.menu.is_some() || s.rename.is_some() || s.purge.is_some() { return false; }
         s.sel = recent::drop_gone(&mut s.results, s.sel, &gone);
-        s.top = s.top.min(s.results.len().saturating_sub(MAX_ROWS)).min(s.sel);
+        s.top = s.top.min(s.results.len().saturating_sub(look().max_rows)).min(s.sel);
         s.recent = !s.results.is_empty();
         s.th = target_height(s);
         true
@@ -85,6 +85,7 @@ pub(crate) unsafe fn drop_gone(h: HWND) {
 
 pub(crate) unsafe fn show(h: HWND, run: bool) {
     load_mods(h);
+    if reload_look() { apply_style(h); } // the theme file was edited since
     let (x, y) = {
         let mut pt: POINT = zeroed();
         GetCursorPos(&mut pt);
@@ -92,7 +93,7 @@ pub(crate) unsafe fn show(h: HWND, run: bool) {
         let mut mi: MONITORINFO = zeroed();
         mi.cbSize = size_of::<MONITORINFO>() as u32;
         GetMonitorInfoW(mon, &mut mi);
-        let w = st(|s| (W as f32 * s.scale) as i32);
+        let w = st(|s| (look().width as f32 * s.scale) as i32);
         (mi.rcWork.left + (mi.rcWork.right - mi.rcWork.left - w) / 2, mi.rcWork.top + (mi.rcWork.bottom - mi.rcWork.top) / 5)
     };
     let pins = if run { Vec::new() } else { winrust_common::search::pins() };
@@ -106,7 +107,7 @@ pub(crate) unsafe fn show(h: HWND, run: bool) {
         (s.results, s.run_src) = if run {
             run::suggest("", &run::history(), &[], None).into_iter().unzip()
         } else if s.text.is_empty() {
-            (recent::paths(), vec![])
+            (recent_rows(), vec![])
         } else {
             (vec![], vec![])
         };
@@ -123,8 +124,8 @@ pub(crate) unsafe fn show(h: HWND, run: bool) {
             (s.height, s.alpha, s.ta, s.slide, s.x, s.y, s.last) = (s.th, 1.0, 1.0, 0.0, x, y, None);
         }
     });
-    let (w, hgt, slide, alpha) = st(|s| ((W as f32 * s.scale) as i32, s.height as i32, s.slide as i32, s.alpha));
-    SetLayeredWindowAttributes(h, 0, (alpha * 255.0).round() as u8, LWA_ALPHA);
+    let ((x, w), hgt, slide, alpha) = st(|s| (span(s), s.height as i32, s.slide as i32, s.alpha));
+    SetLayeredWindowAttributes(h, 0, opacity(alpha), LWA_ALPHA);
     SetWindowPos(h, HWND_TOPMOST, x, y + slide, w, hgt, SWP_SHOWWINDOW);
     winrust_common::fg::force(h); // a plain SetForegroundWindow may be refused: the card shows, typing goes elsewhere (#72)
     place_ime(h); // before the first keystroke: an IME turned on inside the card must not fall back to (0, 0)
@@ -158,7 +159,7 @@ pub(crate) fn ease(v: &mut f32, target: f32, k: f32, eps: f32, moving: &mut bool
 }
 
 pub(crate) unsafe fn step(h: HWND) {
-    let (alpha, x, y, w, hgt, moving, gone, region) = st(|s| {
+    let (alpha, (x, w), y, hgt, moving, gone, region) = st(|s| {
         let now = Instant::now();
         let dt = s.last.map_or(0.016, |l| (now - l).as_secs_f32()).min(0.05);
         s.last = Some(now);
@@ -175,13 +176,13 @@ pub(crate) unsafe fn step(h: HWND) {
             (s.alpha, s.height, s.slide, s.sel_f) = (s.ta, s.th, 0.0, want_row);
         }
         let gone = s.ta == 0.0 && s.alpha == 0.0;
-        (s.alpha, s.x, s.y + s.slide as i32, (W as f32 * s.scale) as i32, s.height.round() as i32, moving, gone, s.round_with_region)
+        (s.alpha, span(s), s.y + s.slide as i32, s.height.round() as i32, moving, gone, s.round_with_region)
     });
-    SetLayeredWindowAttributes(h, 0, (alpha * 255.0).round() as u8, LWA_ALPHA);
+    SetLayeredWindowAttributes(h, 0, opacity(alpha), LWA_ALPHA);
     // no z-order change: show() put the card on top, and raising it every frame covered the IME candidate list (#138)
     SetWindowPos(h, null_mut(), x, y, w, hgt, SWP_NOACTIVATE | SWP_NOZORDER);
     if region {
-        let r = (RADIUS as f32 * st(|s| s.scale)) as i32 * 2;
+        let r = (look().radius() as f32 * st(|s| s.scale)) as i32 * 2;
         SetWindowRgn(h, CreateRoundRectRgn(0, 0, w + 1, hgt + 1, r, r), 1);
     }
     InvalidateRect(h, null(), 0);
@@ -285,7 +286,7 @@ pub(crate) unsafe fn apply_results(h: HWND, res: Vec<String>) {
 /// Empty query: the files opened most recently.
 pub(crate) unsafe fn apply_recent(h: HWND) {
     st(|s| {
-        s.results = recent::paths();
+        s.results = recent_rows();
         s.recent = !s.results.is_empty();
         s.menu = None;
         s.set_stale(false);
