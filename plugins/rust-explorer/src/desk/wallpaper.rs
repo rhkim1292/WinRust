@@ -166,7 +166,7 @@ pub unsafe fn context_menu(h: HWND, list: HWND, lp: LPARAM) {
         (row, at)
     };
     if row < 0 {
-        bg_menu(h, Some(at));
+        bg_menu(h, Some(at), false);
     } else if ST.with_borrow(|st| st.rows.get(row as usize).is_some_and(|r| r.name == BIN)) {
         if let Ok(sh::MenuChoice::Custom(MENU_PROPERTIES)) = sh::show(h, &[BIN.into()], &[], Some(at), false) { properties(&BIN.into()); }
     } else {

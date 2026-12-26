@@ -157,7 +157,7 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
             // unused toolbar space (not a button, a tab or the address pill): the current folder's own menu
             let l = layout_now();
             if y >= sc(40) && hit(&l, x, y) == NONE && !inside(&l.pill, x, y) {
-                PostMessageW(GetParent(h), WM_UI, 23, 0);
+                PostMessageW(GetParent(h), WM_UI, 23, 1);
             }
         }
         WM_COMMAND if (wp >> 16) == 0x0100 || (wp >> 16) == 0x0200 => {

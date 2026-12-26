@@ -338,7 +338,7 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
             WM_RBUTTONUP if !desk() => {
                 let mut at = POINT { x: lp as i16 as i32, y: ((lp >> 16) & 0xFFFF) as i16 as i32 };
                 ClientToScreen(h, &mut at);
-                bg_menu(h, Some(at));
+                bg_menu(h, Some(at), false);
                 0
             }
             WM_TIMER if !desk() && wp == 9 => {

@@ -237,12 +237,12 @@ unsafe fn list_menu(h: HWND, i: isize, at: POINT) {
             menu::item(menu, 3, "\u{E8A7}", open_tab_label(), false);
             menu::item(menu, 2, "\u{E946}", t!("Свойства", "Properties", ja: "プロパティ", pt: "Propriedades", zh: "属性", es: "Propiedades", de: "Eigenschaften", fr: "Propriétés", tr: "Özellikler", tw: "內容", uk: "Властивості"), false);
             match menu::track(h, menu) { 1 => go(h, drive), 3 => tab_open(drive), 2 => properties(&drive), _ => {} }
-        } else { bg_menu(h, Some(at)); }
+        } else { bg_menu(h, Some(at), false); }
         return;
     }
     let (_, dir, paths) = selected();
     if !paths.is_empty() { item_menu(h, &dir, &paths, Some(at)); }
-    else { bg_menu(h, Some(at)); }
+    else { bg_menu(h, Some(at), false); }
 }
 
 /// The context-menu key and Shift+F10 in a folder window: the menu under the focused selected row, or the background menu
