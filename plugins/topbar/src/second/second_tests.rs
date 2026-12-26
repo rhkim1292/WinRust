@@ -3,6 +3,13 @@ use super::layout::*;
 use super::layout::clock_w;
 
 #[test]
+fn only_app_buttons_have_previews() {
+    use super::wnd::app_button;
+    assert!([1, 2, 40].into_iter().all(app_button));
+    assert!(![0, NONE, CLOCK, CHEV, TAPP, TAPP + 5].into_iter().any(app_button));
+}
+
+#[test]
 fn strip_at_the_monitors_edge() {
     let m = [1920, -200, 3840, 880]; // right of the primary, higher up
     assert_eq!(bar_rect(m, 40, false), [1920, 840, 3840, 880]);

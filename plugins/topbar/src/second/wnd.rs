@@ -9,10 +9,15 @@ use super::layout::hit;
 
 const PREVIEW_TIMER: usize = 0x2550; // the pointer has rested on a button
 
+/// `h` (as `hit` gives it) is an app's button: Start is 0, and the clock, the tray (TAPP and up) and NONE are all negative.
+pub(super) fn app_button(h: i32) -> bool {
+    h > 0
+}
+
 /// The previews of the windows behind the button the pointer rests on (#2550).
 unsafe fn preview(hwnd: HWND) {
     let (on, h) = HOT.get();
-    if on != hwnd || h <= 0 || h >= TAPP || fly::any_open() {
+    if on != hwnd || !app_button(h) || fly::any_open() {
         return;
     }
     let cx = at_monitor(hwnd, || if crate::mac_dock() { dock::button_cx(hwnd, h) } else { button_cx(hwnd, h) });
