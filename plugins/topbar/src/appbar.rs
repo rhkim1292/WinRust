@@ -134,8 +134,9 @@ unsafe fn own_area(rc: [i32; 4]) -> ([i32; 4], [i32; 4]) {
 /// Answers one SHAppBarMessage of another program: what it returns, and the rectangle for ABM_QUERYPOS / ABM_SETPOS.
 pub(crate) unsafe fn answer(msg: u32, d: Data) -> (bool, Option<[i32; 4]>) {
     let bar = BAR.load(Relaxed) as HWND;
-    // our own bar sets its work area itself (place)
-    if d.hwnd == 0 || d.hwnd == bar as isize || IsWindow(d.hwnd as HWND) == 0 {
+    // our own bar sets its work area itself (place). Told by its process: it registers before BAR is set, and was then kept
+    // here with the strip it had at the start
+    if IsWindow(d.hwnd as HWND) == 0 || pid_of(d.hwnd as HWND) == std::process::id() {
         return (false, None);
     }
     let (said, rc, changed) = BARS.with_borrow_mut(|bars| {
@@ -260,6 +261,16 @@ mod tests {
         BARS.set(vec![Appbar { hwnd: 1, callback: 0, strip: Some((ABE_TOP, TOP)) }]); // its window is gone
         assert_eq!(clear(M, M), M);
         assert!(BARS.with_borrow(|b| b.is_empty()));
+    }
+
+    #[test]
+    fn our_own_bar_is_never_kept_as_another_programs() {
+        unsafe {
+            let w = CreateWindowExW(0, wide("STATIC").as_ptr(), null(), WS_POPUP, 0, 0, 1, 1, null_mut(), null_mut(), null_mut(), null());
+            assert_eq!(answer(ABM_NEW, d(w as isize, ABE_TOP, TOP)), (false, None));
+            assert!(BARS.with_borrow(|b| b.is_empty()));
+            DestroyWindow(w);
+        }
     }
 
     #[test]
