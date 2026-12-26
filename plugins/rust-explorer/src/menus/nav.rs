@@ -1,5 +1,5 @@
 //! Left navigation pane context menu and Quick access pin persistence helpers.
-use super::{cmd_label, copy_path_label, more_label, open_cmd, open_label, open_tab_label, open_term, path_text, properties_label, term_label, wt};
+use super::{cmd_label, code, copy_path_label, more_label, open_cmd, open_code, open_label, open_tab_label, open_term, path_text, properties_label, term_label, wt};
 use crate::*;
 
 pub(crate) fn edit_pin(h: HWND, path: &Path, action: pins::Action) {
@@ -38,6 +38,7 @@ fn quick_nav_menu(h: HWND, path: &Path, pinned: bool, onedrive: Option<(u32, &st
         if real {
             add(MENU_COPY_PATH, "\u{E71B}", copy_path_label());
             if wt().is_some() { add(MENU_TERM, "\u{E756}", term_label()); } else { add(MENU_CMD, "\u{E756}", cmd_label()); }
+            if let Some((_, label)) = code() { add(MENU_CODE, "\u{E943}", label); }
             add(MENU_PROPERTIES, "\u{E946}", properties_label());
         }
         menu::sep(m);
@@ -96,6 +97,7 @@ pub(crate) fn nav_menu(h: HWND, path: PathBuf, pinned_row: bool, row: usize, at:
         Ok(sh::MenuChoice::Custom(MENU_COPY_PATH)) => if let Err(e) = sh::clip_text(h, &path_text(std::slice::from_ref(&path))) { warn(h, &e.message()) },
         Ok(sh::MenuChoice::Custom(MENU_TERM)) => open_term(h, &path),
         Ok(sh::MenuChoice::Custom(MENU_CMD)) => open_cmd(&path),
+        Ok(sh::MenuChoice::Custom(MENU_CODE)) => open_code(h, std::slice::from_ref(&path)),
         Ok(sh::MenuChoice::Custom(MENU_PROPERTIES)) => properties(&path),
         Ok(_) => ui::nav_refresh(), // e.g. a drive was ejected
         Err(_) if pinned_row => unsafe {

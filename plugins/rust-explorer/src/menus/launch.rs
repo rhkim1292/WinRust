@@ -1,4 +1,4 @@
-//! Console, terminal, VS Code, shortcut target, and shared menu label helpers.
+//! Console, terminal, code editor, shortcut target, and shared menu label helpers.
 use crate::*;
 
 /// Opens a command prompt in `dir`.
@@ -87,12 +87,20 @@ pub(crate) fn wt() -> Option<PathBuf> {
         .or_else(|| scoop_exe(&scoop_roots(|v| env::var_os(v)), r"windows-terminal\current\wt.exe"))
 }
 
-/// Visual Studio Code, installed for this user or for everybody, else Scoop's copy.
-pub(crate) fn code() -> Option<PathBuf> {
-    [("LOCALAPPDATA", r"Programs\Microsoft VS Code\Code.exe"), ("ProgramFiles", r"Microsoft VS Code\Code.exe")]
-        .into_iter()
-        .find_map(|(v, sub)| Some(PathBuf::from(env::var_os(v)?).join(sub)).filter(|p| p.is_file()))
-        .or_else(|| scoop_exe(&scoop_roots(|v| env::var_os(v)), r"vscode\current\Code.exe"))
+/// The code editor the menus offer and their text for it: RSCode, else Visual Studio Code.
+pub(crate) fn code() -> Option<(PathBuf, &'static str)> { code_in(|v| env::var_os(v)) }
+
+/// Each editor installed for this user or for everybody; VS Code also as Scoop's copy.
+fn code_in(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<(PathBuf, &'static str)> {
+    let installed = |sub: &str| {
+        [("LOCALAPPDATA", "Programs"), ("ProgramFiles", "")]
+            .into_iter()
+            .find_map(|(v, dir)| Some(PathBuf::from(var(v)?).join(dir).join(sub)).filter(|p| p.is_file()))
+    };
+    if let Some(exe) = installed(r"RSCode\rscode.exe") { return Some((exe, rscode_label())); }
+    installed(r"Microsoft VS Code\Code.exe")
+        .or_else(|| scoop_exe(&scoop_roots(&var), r"vscode\current\Code.exe"))
+        .map(|exe| (exe, vscode_label()))
 }
 
 /// Where Scoop keeps its programs: the user's folder, then the one for everybody. SCOOP and SCOOP_GLOBAL move them.
@@ -108,7 +116,9 @@ fn scoop_exe(roots: &[PathBuf], sub: &str) -> Option<PathBuf> { roots.iter().map
 
 pub(crate) fn term_label() -> &'static str { t!("Открыть в Windows Terminal", "Open in Windows Terminal", ja: "Windows Terminal で開く", pt: "Abrir no Windows Terminal", zh: "在 Windows Terminal 中打开", es: "Abrir en Windows Terminal", de: "In Windows Terminal öffnen", fr: "Ouvrir dans Windows Terminal", tr: "Windows Terminal'de aç", tw: "在 Windows Terminal 中開啟", uk: "Відкрити у Windows Terminal") }
 
-pub(crate) fn code_label() -> &'static str { t!("Открыть в VS Code", "Open in VS Code", ja: "VS Code で開く", pt: "Abrir no VS Code", zh: "在 VS Code 中打开", es: "Abrir en VS Code", de: "In VS Code öffnen", fr: "Ouvrir dans VS Code", tr: "VS Code'da aç", tw: "在 VS Code 中開啟", uk: "Відкрити у VS Code") }
+fn rscode_label() -> &'static str { t!("Открыть в RSCode", "Open in RSCode", ja: "RSCode で開く", pt: "Abrir no RSCode", zh: "在 RSCode 中打开", es: "Abrir en RSCode", de: "In RSCode öffnen", fr: "Ouvrir dans RSCode", tr: "RSCode'da aç", tw: "在 RSCode 中開啟", uk: "Відкрити у RSCode") }
+
+fn vscode_label() -> &'static str { t!("Открыть в VS Code", "Open in VS Code", ja: "VS Code で開く", pt: "Abrir no VS Code", zh: "在 VS Code 中打开", es: "Abrir en VS Code", de: "In VS Code öffnen", fr: "Ouvrir dans VS Code", tr: "VS Code'da aç", tw: "在 VS Code 中開啟", uk: "Відкрити у VS Code") }
 
 fn term_command(exe: &Path, dir: &Path) -> std::process::Command {
     // A semicolon in a literal -d path would start a second Terminal command.
@@ -130,7 +140,7 @@ pub(crate) fn open_term(h: HWND, dir: &Path) {
 }
 
 pub(crate) fn open_code(h: HWND, paths: &[PathBuf]) {
-    if let Some(exe) = code() {
+    if let Some((exe, _)) = code() {
         if let Err(e) = code_command(&exe, paths).spawn() { warn(h, &e.to_string()); }
     }
 }
@@ -212,6 +222,27 @@ mod launch_tests {
             std::fs::create_dir_all(exe(r).parent().unwrap()).unwrap();
             std::fs::write(exe(r), b"x").unwrap();
             assert_eq!(scoop_exe(&roots, sub), Some(exe(r)));
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+    #[test]
+    fn rscode_comes_before_vs_code() {
+        let base = env::temp_dir().join(format!("winrust-code-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let var = |v: &str| Some(base.join(v).into_os_string());
+        assert_eq!(code_in(var), None);
+        // from the last choice to the first: each one added wins over those before it
+        for (exe, label) in [
+            (r"SCOOP\apps\vscode\current\Code.exe", vscode_label()),
+            (r"ProgramFiles\Microsoft VS Code\Code.exe", vscode_label()),
+            (r"LOCALAPPDATA\Programs\Microsoft VS Code\Code.exe", vscode_label()),
+            (r"ProgramFiles\RSCode\rscode.exe", rscode_label()),
+            (r"LOCALAPPDATA\Programs\RSCode\rscode.exe", rscode_label()),
+        ] {
+            let exe = base.join(exe);
+            std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+            std::fs::write(&exe, b"x").unwrap();
+            assert_eq!(code_in(var), Some((exe, label)));
         }
         let _ = std::fs::remove_dir_all(&base);
     }

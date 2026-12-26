@@ -12,7 +12,7 @@ unsafe fn show_inline(hwnd: HWND, paths: &[PathBuf], extra: &[(u32, &str)], pt: 
         let mut popup = crate::menu::Popup::new(menu.0);
         cm.QueryContextMenu(menu, 0, 1, 0x7FFF, if shift { CMF_NORMAL | CMF_EXTENDEDVERBS } else { CMF_NORMAL }).ok()?;
         let background = crate::desk() && paths.is_empty();
-        tidy(&cm, menu, extra.iter().any(|&(id, _)| id == crate::MENU_PIN), background);
+        tidy(&cm, menu, &extra.iter().map(|e| e.0).collect::<Vec<_>>(), background);
         if !extra.is_empty() {
             let _ = InsertMenuW(menu, 0, MF_BYPOSITION | MF_SEPARATOR, 0, PCWSTR::null());
             for (id, text) in extra.iter().rev() {
@@ -171,7 +171,7 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
             if cancel_w.load(Relaxed) { return; }
 
             let background = desktop && paths_owned.is_empty();
-            tidy(&cm, menu, extra_owned.iter().any(|&(id, _)| id == crate::MENU_PIN), background);
+            tidy(&cm, menu, &extra_owned.iter().map(|e| e.0).collect::<Vec<_>>(), background);
             if !extra_owned.is_empty() {
                 let _ = InsertMenuW(menu, 0, MF_BYPOSITION | MF_SEPARATOR, 0, PCWSTR::null());
                 for (id, text) in extra_owned.iter().rev() {

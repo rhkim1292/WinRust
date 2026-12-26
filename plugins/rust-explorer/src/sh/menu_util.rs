@@ -84,11 +84,12 @@ pub(super) fn is_plain_command(ftype: u32, has_submenu: bool, id: u32) -> bool {
     (1..=0x7FFF).contains(&id) && !has_submenu && (ftype & (MFT_SEPARATOR.0 | MFT_OWNERDRAW.0)) == 0
 }
 
-/// Takes out what we replace or do not want: Windows' zip folder, its pins when ours are shown (`pins`), and on the
-/// desktop's own menu (`background`) the hidden commands.
-pub(super) fn tidy(cm: &IContextMenu, menu: HMENU, pins: bool, background: bool) {
+/// Takes out what we replace or do not want: Windows' zip folder, its pins and RSCode's own command when ours are among
+/// the rows added on top (`extra`), and on the desktop's own menu (`background`) the hidden commands.
+pub(super) fn tidy(cm: &IContextMenu, menu: HMENU, extra: &[u32], background: bool) {
     unsafe { strip_system_zip(menu); }
-    if pins { hide_verbs(cm, menu, &["pintohome", "unpinfromhome"]); }
+    if extra.contains(&crate::MENU_PIN) { hide_verbs(cm, menu, &["pintohome", "unpinfromhome"]); }
+    if extra.contains(&crate::MENU_CODE) { hide_verbs(cm, menu, &["RSCode"]); }
     if background { hide_verbs(cm, menu, HIDDEN_VERBS); }
 }
 

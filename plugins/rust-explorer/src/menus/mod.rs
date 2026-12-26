@@ -159,8 +159,8 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
     ];
     if can_make_shortcuts(paths, dir) { extra.insert(0, (MENU_SHORTCUT_DESKTOP, send_to_desktop_label())); }
     if !desk() && matches!(paths, [p] if p.is_dir()) { extra.insert(0, (MENU_OPEN_TAB, open_tab_label())); }
-    if !paths.is_empty() && code().is_some() && (paths.len() == 1 || paths.iter().all(|p| p.is_file())) {
-        extra.insert(1, (MENU_CODE, code_label()));
+    if !paths.is_empty() && (paths.len() == 1 || paths.iter().all(|p| p.is_file())) && let Some((_, label)) = code() {
+        extra.insert(1, (MENU_CODE, label));
     }
     let searching = ui::searching();
     let own = paths.first().map_or(dir, |p| item_folder(dir, p, searching));

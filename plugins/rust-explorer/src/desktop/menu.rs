@@ -55,7 +55,7 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>, switches: bool) {
             if wt().is_some() { menu::item(term, 18, "\u{E756}", term_label(), false); }
             menu::submenu(m, "\u{E756}", t!("Терминал", "Terminal", ja: "ターミナル", pt: "Terminal", zh: "在终端中打开", es: "Terminal", de: "Terminal", fr: "Terminal", tr: "Terminal", tw: "在終端機中開啟", uk: "Термінал"), term);
         } else { menu::item(m, 18, "\u{E756}", term_label(), false); }
-        if code().is_some() { menu::item(m, 19, "\u{E943}", code_label(), false); }
+        if let Some((_, label)) = code() { menu::item(m, 19, "\u{E943}", label, false); }
     }
     menu::sep(m);
     if !desk() {
