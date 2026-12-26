@@ -127,9 +127,9 @@ pub(super) unsafe fn set_work_area(mut want: RECT) {
     want = RECT { left, top, right, bottom };
     let changed = (cur.left, cur.top, cur.right, cur.bottom) != (want.left, want.top, want.right, want.bottom);
     if changed {
-        // SPIF_SENDCHANGE waits for every top-level window (took ~3 s, #94): set quietly and post the notice instead
+        // SPIF_SENDCHANGE waits for every top-level window (took ~3 s, #94): set quietly and let a thread tell them
         SystemParametersInfoW(SPI_SETWORKAREA, 0, &mut want as *mut _ as *mut _, 0);
-        PostMessageW(HWND_BROADCAST, WM_SETTINGCHANGE, SPI_SETWORKAREA as usize, 0);
+        announce_work_area();
     }
     // the desktop icon list too: with the bar on the top edge Explorer only keeps new icons (a file saved to the
     // Desktop) inside the work area when it knows it, otherwise they land behind the bar
@@ -139,6 +139,25 @@ pub(super) unsafe fn set_work_area(mut want: RECT) {
         let wf = WorkFit { mon, screen: mi.rcMonitor, old: cur, want, refit_all };
         EnumWindows(Some(fit_maximized), &wf as *const WorkFit as isize);
     }
+}
+
+/// Tells every program that the work area changed: a tiling window manager (komorebi) lays its windows out again on it.
+/// Windows refuses to post this message (PostMessage and SendNotifyMessage: error 1159), so it is sent, on a thread
+/// because that waits for each window. It does not say which monitor: one notice is enough for changes that come together.
+fn announce_work_area() {
+    static WAITING: AtomicBool = AtomicBool::new(false);
+    if WAITING.swap(true, Relaxed) {
+        return; // one is about to go out
+    }
+    let started = shared::spawn(|| unsafe {
+        WAITING.store(false, Relaxed);
+        send_work_area_notice(HWND_BROADCAST);
+    });
+    if !started { WAITING.store(false, Relaxed); }
+}
+
+unsafe fn send_work_area_notice(to: HWND) -> bool {
+    SendMessageTimeoutW(to, WM_SETTINGCHANGE, SPI_SETWORKAREA as usize, 0, SMTO_ABORTIFHUNG, 200, null_mut()) != 0
 }
 
 fn sides(r: RECT) -> [i32; 4] {
@@ -224,4 +243,22 @@ pub(crate) use fit::{frame_overhang, maximized_rect, trim_reserved_edges};
 fn negative_monitor_coordinates_are_not_an_empty_reservation() {
     assert!(cached_work((-1920, 40, 0, 1080)).is_some());
     assert!(cached_work((-1, -1, -1, -1)).is_none());
+}
+
+#[cfg(test)]
+#[test]
+fn the_work_area_notice_arrives() {
+    thread_local!(static GOT: Cell<usize> = const { Cell::new(0) });
+    unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+        if m == WM_SETTINGCHANGE { GOT.set(wp); }
+        DefWindowProcW(h, m, wp, lp)
+    }
+    unsafe {
+        let (hi, class) = (GetModuleHandleW(null()), wide("topbar_notice_test"));
+        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: hi, lpszClassName: class.as_ptr(), ..zeroed() });
+        let w = CreateWindowExW(0, class.as_ptr(), null(), WS_POPUP, 0, 0, 1, 1, null_mut(), null_mut(), hi, null());
+        assert!(send_work_area_notice(w));
+        assert_eq!(GOT.get(), SPI_SETWORKAREA as usize);
+        DestroyWindow(w);
+    }
 }
