@@ -114,6 +114,11 @@ pub(crate) fn preview_of() -> i32 {
     PV_BTN.get()
 }
 
+/// Previews are open over the bar `bar` of another monitor, or over the main one (null).
+pub(crate) fn preview_on(bar: HWND) -> bool {
+    PV_BTN.get() != NONE && PV_BAR.get() == bar
+}
+
 pub(crate) unsafe fn hide_preview() {
     if DRAG_CARD.take().is_some() && GetCapture() == PVWND.get() { ReleaseCapture(); }
     let pv = PVWND.get();

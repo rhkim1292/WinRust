@@ -123,6 +123,13 @@ pub(crate) fn hide_delay() -> u64 {
     match opt(Opt::HideDelay) { 0 if mac_dock() => 500, 0 => 2000, ms => ms as u64 }
 }
 
+/// Something opened from the main bar keeps it on screen: a flyout, a tray menu, window previews (they close by themselves
+/// once the pointer has left them). fs_update and edge_watch both ask here: when only one of them knew of the previews and
+/// the bar hides immediately, one hid it and the other brought it back, four times a second.
+pub(crate) unsafe fn held_open() -> bool {
+    fly::open_on(crate::barmon::hmon()) || tray_in_use() || thumbs::preview_on(null_mut())
+}
+
 pub(crate) unsafe fn fs_update(hwnd: HWND) {
     update_remote_fg(GetForegroundWindow());
     second::update(hwnd);
@@ -150,7 +157,7 @@ pub(crate) unsafe fn fs_update(hwnd: HWND) {
         i18n::style::AutoHide::Smart => !fly_here && front_covers(hwnd, bar_area()),
         i18n::style::AutoHide::Off => dock_covered(),
     };
-    if fs || !hides || fly_here || over || tray_in_use() {
+    if fs || !hides || over || held_open() {
         DESK_T.set(now);
     }
     // out of a full-screen app's way at once; auto-hide waits for the pointer to be gone a while

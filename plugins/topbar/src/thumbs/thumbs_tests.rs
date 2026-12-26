@@ -17,6 +17,19 @@ fn media_matching_only_reads_the_window_app_id_when_needed() {
 }
 
 #[test]
+fn open_previews_hold_only_the_bar_they_are_over() {
+    use super::preview_state::{PV_BAR, PV_BTN};
+    let (main, other) = (null_mut(), 7 as HWND);
+    assert!(!preview_on(main) && !preview_on(other)); // none are open
+    PV_BTN.set(2);
+    assert!(preview_on(main) && !preview_on(other));
+    PV_BAR.set(other);
+    assert!(!preview_on(main) && preview_on(other));
+    PV_BTN.set(NONE);
+    assert!(!preview_on(main) && !preview_on(other));
+}
+
+#[test]
 fn native_frame_is_centered_and_can_hide_the_icon_underneath() {
     let area = RECT { left: 10, top: 28, right: 210, bottom: 128 };
     let skinny = fit_thumbnail(area, SIZE { cx: 30, cy: 300 }).unwrap();

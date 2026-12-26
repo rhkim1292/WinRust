@@ -237,7 +237,7 @@ pub(crate) unsafe fn update(main: HWND) {
                 i18n::style::AutoHide::Off => false,
             };
             dock::watch(w, dock && hides);
-            let wanted = !hides || over || fly::open_on(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST));
+            let wanted = !hides || over || fly::open_on(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST)) || crate::thumbs::preview_on(w);
             let now = crate::now_ms();
             let last = KEPT.with_borrow_mut(|k| {
                 let at = k.entry(w as isize).or_insert(0);
