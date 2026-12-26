@@ -39,7 +39,7 @@ pub(crate) fn for_shell(dir: &Path) -> &Path { if is_network(dir) { Path::new(SH
 /// A search is under way for the place on screen.
 pub(crate) fn searching() -> bool { SEARCH.get().is_some_and(|request| wm::NETWORK_NAV.is_live(request)) }
 
-pub(crate) fn label() -> &'static str { t!("Сеть", "Network", ja: "ネットワーク", pt: "Rede", zh: "网络", es: "Red", de: "Netzwerk", fr: "Réseau", tr: "Ağ", tw: "網路", ko: "네트워크", uk: "Мережа") }
+pub(crate) fn label() -> &'static str { t!("Сеть", "Network", ar: "الشبكة", ja: "ネットワーク", pt: "Rede", zh: "网络", cs: "Síť", es: "Red", de: "Netzwerk", fr: "Réseau", tr: "Ağ", tw: "網路", ko: "네트워크", uk: "Мережа") }
 
 /// What the list says in place of rows, and the status line while searching.
 pub(crate) fn state_text() -> &'static str {
@@ -110,6 +110,11 @@ fn device(name: &str) -> Option<Device> { DEVICES.with_borrow(|d| d.iter().find(
 fn server_path(host: &str) -> PathBuf { Path::new(PLACE).join(host) }
 
 /// Enter or a double click on the row `name`: a server shows its shares, asking for a login when it wants one.
+/// Opens the device of row `i`.
+pub(crate) fn open_row(h: HWND, i: i32) {
+    if let Some(name) = drive_at(i as isize) { open(h, &name.to_string_lossy()); }
+}
+
 pub(crate) fn open(h: HWND, name: &str) {
     let Some(d) = device(name) else { return };
     match &d.host { Some(host) => open_path(h, server_path(host)), None => open_page(h, d.id) }

@@ -42,7 +42,7 @@ pub(super) unsafe fn draw(v:&View,item:&DRAWITEMSTRUCT) {
             r.left+=v.px(27);
             align=DT_LEFT;
         }
-        let color=if item.itemState & ODS_DISABLED!=0 { p.dim } else if id==IDOK { accent_label() } else { p.text };
+        let color=if item.itemState & ODS_DISABLED!=0 { p.dim } else if id==IDOK { on_accent() } else { p.text };
         label(dc,r,v.font,&text(item.hwndItem),color,align);
     }
 }

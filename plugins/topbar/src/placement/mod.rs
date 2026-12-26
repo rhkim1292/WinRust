@@ -66,6 +66,7 @@ pub(super) unsafe fn place(hwnd: HWND) {
     let (x, w) = bar_x_w();
     round_bar(hwnd, w);
     mac_glass(hwnd);
+    liquid::aside(hwnd, mac_dock());
     if vert() {
         SetWindowPos(hwnd, HWND_TOPMOST, bar_x(), my, bar_h(), cy, SWP_NOACTIVATE | SWP_NOZORDER);
     } else {
@@ -97,7 +98,11 @@ pub(crate) unsafe fn mac_glass(hwnd: HWND) {
         let square: i32 = 1;
         DwmSetWindowAttribute(hwnd, 33, &square as *const i32 as _, 4);
         liquid::adopt(hwnd);
-        liquid::warm();
+        if liquid::enabled() {
+            liquid::warm();
+        } else {
+            liquid::sync_gpu();
+        }
     } else if !GetPropW(hwnd, wide("liquid").as_ptr()).is_null() {
         liquid::release(hwnd);
         settings::apply_opacity(hwnd);

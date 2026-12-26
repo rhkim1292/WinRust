@@ -2,7 +2,6 @@
 
 use super::*;
 use super::layout::{BTN_GAP, BTN_W, right, shown};
-use super::monitors::height;
 use windows_sys::Win32::Graphics::Gdi::HMONITOR;
 
 pub(super) fn on() -> bool {
@@ -28,7 +27,7 @@ pub(super) unsafe fn place(m: [i32; 4], mon: HMONITOR) -> Option<[i32; 4]> {
     let content = natural.then(|| bars().into_iter().find(|b| b.1 == m).map(|(w, _)| content_w(w))).flatten();
     let cx = m[2] - m[0];
     let w = crate::fit::dock_width(cx, (cx * 3 / 5).max(sc(720)), content, sc(720), sc(240));
-    Some(rect_in(m, w, height(), crate::dock_gap()))
+    Some(rect_in(m, w, bar_h(), crate::dock_gap()))
 }
 
 /// A pill `w` by `h` px in the middle of the bottom edge of monitor `m`, `gap` above it.
