@@ -212,6 +212,18 @@ pub(crate) fn span(s: &St) -> (i32, i32) {
     (s.x - (w - px(look().width)) / 2, w)
 }
 
+/// Windows 11: rounded corners (square in the terminal and tiling styles), dark frame, border colour. False on Windows 10,
+/// which rejects the corner attribute.
+pub(crate) unsafe fn frame(h: HWND, border: Option<Rgb>) -> bool {
+    let k = look();
+    let round = match k.corners { Corners::Square => 1i32, Corners::Round => 2, Corners::Small => 3 };
+    let (dark, border) = (!k.light as i32, border.map_or(-2, |c| rgb(c) as i32)); // -2: DWMWA_COLOR_NONE
+    let hr = DwmSetWindowAttribute(h, 33, &round as *const _ as _, 4);
+    DwmSetWindowAttribute(h, 20, &dark as *const _ as _, 4);
+    DwmSetWindowAttribute(h, 34, &border as *const _ as _, 4);
+    hr == 0
+}
+
 /// The window's opacity while it fades (`alpha` 0 to 1).
 pub(crate) fn opacity(alpha: f32) -> u8 {
     (alpha * 255.0 * look().opacity as f32 / 100.0).round() as u8

@@ -2,7 +2,7 @@ use crate::*;
 
 // ---------------------------------------------------------------- right-click actions
 
-// item 4 is "Add to Start" / "Remove from Start", item 5 "Pin to top of search" / "Unpin from search" (labels picked when drawing)
+// item 4 is "Add to Start" / "Remove from Start", item 5 "Pin to top of search" / "Unpin from search" (see `menu_label`)
 pub(crate) fn menu_labels() -> [&'static str; 9] {
     [
         winrust_common::t!("Открыть", "Open", ar: "فتح", ja: "開く", pt: "Abrir", zh: "打开", es: "Abrir", de: "Öffnen", fr: "Ouvrir", tr: "Aç", tw: "開啟", ko: "열기", uk: "Відкрити"),
@@ -15,6 +15,15 @@ pub(crate) fn menu_labels() -> [&'static str; 9] {
         winrust_common::t!("В корзину", "Move to Recycle Bin", ar: "النقل إلى سلة المحذوفات", ja: "ごみ箱に移動", pt: "Mover para a Lixeira", zh: "移动到回收站", es: "Mover a la Papelera de reciclaje", de: "In den Papierkorb verschieben", fr: "Déplacer vers la Corbeille", tr: "Geri Dönüşüm Kutusu'na taşı", tw: "移至資源回收筒", ko: "휴지통으로 이동", uk: "У Кошик"),
         winrust_common::t!("Удалить навсегда и очистить реестр", "Delete forever + clean registry", ar: "الحذف نهائيًا + تنظيف السجل", ja: "完全に削除してレジストリを整理", pt: "Excluir para sempre e limpar o registro", zh: "永久删除并清理注册表", es: "Eliminar para siempre + limpiar el registro", de: "Endgültig löschen + Registrierung bereinigen", fr: "Supprimer définitivement et nettoyer le registre", tr: "Kalıcı sil + kayıt defterini temizle", tw: "永久刪除並清理登錄檔", ko: "영구 삭제 및 레지스트리 정리", uk: "Видалити назавжди й очистити реєстр"),
     ]
+}
+
+/// The text of action `item` for the file `path`.
+fn menu_label(item: usize, path: &str, pins: &[String]) -> &'static str {
+    match item {
+        4 if start_pinned(path) => winrust_common::t!("Убрать из Пуска", "Remove from Start", ar: "الإزالة من ابدأ", ja: "スタートから削除", pt: "Remover do Iniciar", zh: "从开始菜单移除", es: "Quitar de Inicio", de: "Aus Start entfernen", fr: "Retirer de Démarrer", tr: "Başlat'tan kaldır", tw: "從開始功能表移除", uk: "Прибрати з Пуску"),
+        5 if winrust_common::search::is_pinned(pins, path) => winrust_common::t!("Открепить в поиске", "Unpin from search", ar: "إلغاء التثبيت من البحث", ja: "検索のピン留めを外す", pt: "Desafixar da busca", zh: "取消搜索置顶", es: "Dejar de fijar en la búsqueda", de: "In der Suche lösen", fr: "Désépingler de la recherche", tr: "Aramadaki sabitlemeyi kaldır", tw: "取消搜尋置頂", ko: "검색 고정 해제", uk: "Відкріпити з пошуку"),
+        _ => menu_labels()[item],
+    }
 }
 
 /// topbar's Start list: one path per line (the same file topbar reads when its Start panel opens).
@@ -38,16 +47,12 @@ pub(crate) fn start_toggle(p: &str) {
     }
     let _ = fs::write(start_file(), v.join("\n"));
 }
-pub(crate) const MENU_W: i32 = 270;
-pub(crate) const MENU_ITEM_H: i32 = 32;
-pub(crate) const MENU_PAD: i32 = 6;
 pub(crate) const DANGER: Rgb = (248, 113, 113);
+pub(crate) const MENU_PURGE: usize = 8; // "Delete forever"
 
 pub(crate) struct MenuSt {
-    pub(crate) len: usize,
-    pub(crate) items: Vec<usize>, // which of menu_labels() it offers, in order (an app has no file to rename, delete or show)
-    pub(crate) x: i32,
-    pub(crate) y: i32,
+    pub(crate) items: Vec<(usize, &'static str)>, // which of menu_labels() it offers, in order (an app has no file to rename, delete or show), and their texts
+    pub(crate) at: POINT, // of the click, on the screen
     pub(crate) hot: usize,
     pub(crate) path: String,
 }
@@ -89,27 +94,10 @@ pub(crate) fn protected(p: &str) -> bool {
     ["ProgramFiles", "ProgramFiles(x86)", "ProgramData", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432", "OneDrive", "PUBLIC"].iter().filter_map(|k| var(k)).chain(profile).chain(users).any(|x| l == x)
 }
 
-// The menu is drawn inside the card (no system popup: that one is light-themed and its modal loop
-// stalls the animation timers). x/y are client pixels of the click.
-pub(crate) fn menu_rect(s: &St, m: &MenuSt) -> (i32, i32, i32, i32) {
-    let p = |v: i32| (v as f32 * s.scale).round() as i32;
-    let (w, h) = (p(MENU_W), p(MENU_PAD) * 2 + m.len as i32 * p(MENU_ITEM_H));
-    let l = m.x.min(p(card_w(s)) - w - p(6)).max(p(6));
-    let t = m.y.min(s.height.round() as i32 - h - p(6)).max(0);
-    (l, t, l + w, t + h)
-}
-
-/// None = no menu open; Some(None) = click outside it; Some(Some(i)) = on item i.
-pub(crate) fn menu_hit(x: i32, y: i32) -> Option<Option<usize>> {
-    st(|s| {
-        let m = s.menu.as_ref()?;
-        let (l, t, r, b) = menu_rect(s, m);
-        let p = |v: i32| (v as f32 * s.scale).round() as i32;
-        Some((x >= l && x < r && y >= t && y < b).then(|| (((y - t - p(MENU_PAD)) / p(MENU_ITEM_H)).max(0) as usize).min(m.len - 1)))
-    })
-}
-
+/// `x` and `y` are client pixels of the click.
 pub(crate) unsafe fn open_menu(h: HWND, row: usize, x: i32, y: i32) {
+    let mut at = POINT { x, y };
+    ClientToScreen(h, &mut at);
     st(|s| {
         if let Some(path) = s.results.get(row).cloned() {
             s.sel = row;
@@ -121,26 +109,22 @@ pub(crate) unsafe fn open_menu(h: HWND, row: usize, x: i32, y: i32) {
             } else {
                 (0..menu_labels().len()).collect()
             };
-            s.menu = Some(MenuSt { x, y, hot: 0, path, len: items.len(), items });
-            s.th = target_height(s); // room for the menu even under a single result
+            let items = items.into_iter().map(|i| (i, menu_label(i, &path, &s.pins))).collect();
+            s.menu = Some(MenuSt { at, hot: 0, path, items });
         }
     });
+    show_menu(h);
     start_anim(h);
 }
 
-pub(crate) unsafe fn close_menu(h: HWND) {
-    st(|s| {
-        if s.menu.take().is_some() {
-            s.th = target_height(s);
-        }
-    });
-    start_anim(h);
-    InvalidateRect(h, null(), 0);
+pub(crate) unsafe fn close_menu() {
+    st(|s| s.menu = None);
+    menu_follow(0.0, true);
 }
 
 pub(crate) unsafe fn run_menu(h: HWND, i: usize) {
-    let Some((p, item)) = st(|s| s.menu.as_ref().and_then(|m| Some((m.path.clone(), *m.items.get(i)?)))) else { return };
-    close_menu(h);
+    let Some((p, item)) = st(|s| s.menu.as_ref().and_then(|m| Some((m.path.clone(), m.items.get(i)?.0)))) else { return };
+    close_menu();
     if st(|s| s.run) {
         return run_selected(h, &p, item == 1);
     }
@@ -167,7 +151,7 @@ pub(crate) unsafe fn run_menu(h: HWND, i: usize) {
             }
         },
         6 => begin_rename(h, &p),
-        _ => remove(h, &p, i == 8),
+        _ => remove(h, &p, item == MENU_PURGE),
     }
 }
 

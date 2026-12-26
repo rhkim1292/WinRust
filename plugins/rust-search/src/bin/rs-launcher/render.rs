@@ -25,13 +25,6 @@ pub(crate) fn view(s: &St) -> View {
         composing: s.edit.composing.as_ref().map_or(0..0, |c| c.shown.clone()),
         history: if s.run || !k.show_recent { Vec::new() } else { s.edit.history.clone() },
         renaming: s.rename.is_some(),
-        menu: s.menu.as_ref().map(|m| {
-            let (l, t, ..) = menu_rect(s, m);
-            (l, t, m.hot, m.len)
-        }),
-        menu_items: s.menu.as_ref().map(|m| m.items.clone()).unwrap_or_default(),
-        menu_pinned: !s.run && s.menu.as_ref().is_some_and(|m| start_pinned(&m.path)),
-        menu_search_pinned: !s.run && s.menu.as_ref().is_some_and(|m| winrust_common::search::is_pinned(&s.pins, &m.path)),
         purge: purge_view(s),
         run: s.run,
         recent: s.recent,
@@ -42,6 +35,11 @@ pub(crate) fn view(s: &St) -> View {
 pub(crate) unsafe fn paint(h: HWND) {
     ensure_icons(h);
     let v = st(|s| view(s));
+    buffered(h, |dc, w, hgt| draw(dc, w, hgt, &v));
+}
+
+/// `WM_PAINT` through a back buffer: nothing half drawn is seen.
+pub(crate) unsafe fn buffered(h: HWND, draw: impl FnOnce(HDC, i32, i32)) {
     let mut ps: PAINTSTRUCT = zeroed();
     let dc = BeginPaint(h, &mut ps);
     let mut rc: RECT = zeroed();
@@ -50,7 +48,7 @@ pub(crate) unsafe fn paint(h: HWND) {
     let mem = CreateCompatibleDC(dc);
     let bmp = CreateCompatibleBitmap(dc, w, hgt);
     let old = SelectObject(mem, bmp);
-    draw(mem, w, hgt, &v);
+    draw(mem, w, hgt);
     BitBlt(dc, 0, 0, w, hgt, mem, 0, 0, SRCCOPY);
     SelectObject(mem, old);
     DeleteObject(bmp);
@@ -216,31 +214,6 @@ pub(crate) unsafe fn draw(dc: HDC, w: i32, hgt: i32, v: &View) {
     }
     if k.show_hints {
         draw_hints(dc, w, v, rows_top + (nrows as f32 * row_h) as i32);
-    }
-
-    if let Some((l, t, hot, len)) = v.menu {
-        let (mw, pad, ih) = (p(MENU_W), p(MENU_PAD), p(MENU_ITEM_H));
-        let mh = pad * 2 + len as i32 * ih;
-        let mut g: *mut GpGraphics = null_mut();
-        GdipCreateFromHDC(dc, &mut g);
-        GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
-        shape(g, l as f32, t as f32, mw as f32, mh as f32, k.round(10.0 * s), k.border);
-        shape(g, (l + 1) as f32, (t + 1) as f32, (mw - 2) as f32, (mh - 2) as f32, k.round(9.0 * s), k.menu_bg);
-        shape(g, (l + pad) as f32, (t + pad + hot as i32 * ih) as f32, (mw - 2 * pad) as f32, ih as f32, k.round(7.0 * s), k.menu_hot);
-        GdipDeleteGraphics(g);
-        for (i, &item) in v.menu_items.iter().enumerate().take(len) {
-            let label = menu_labels()[item];
-            let label = if item == 4 && v.menu_pinned {
-                winrust_common::t!("Убрать из Пуска", "Remove from Start", ar: "الإزالة من ابدأ", ja: "スタートから削除", pt: "Remover do Iniciar", zh: "从开始菜单移除", es: "Quitar de Inicio", de: "Aus Start entfernen", fr: "Retirer de Démarrer", tr: "Başlat'tan kaldır", tw: "從開始功能表移除", uk: "Прибрати з Пуску")
-            } else if item == 5 && v.menu_search_pinned {
-                winrust_common::t!("Открепить в поиске", "Unpin from search", ar: "إلغاء التثبيت من البحث", ja: "検索のピン留めを外す", pt: "Desafixar da busca", zh: "取消搜索置顶", es: "Dejar de fijar en la búsqueda", de: "In der Suche lösen", fr: "Désépingler de la recherche", tr: "Aramadaki sabitlemeyi kaldır", tw: "取消搜尋置頂", ko: "검색 고정 해제", uk: "Відкріпити з пошуку")
-            } else {
-                label
-            };
-            let y0 = t + pad + i as i32 * ih;
-            let c = if !v.run && item == menu_labels().len() - 1 { DANGER } else { k.text };
-            text(dc, v.fonts[F_PATH], c, RECT { left: l + pad + p(12), top: y0, right: l + mw - pad, bottom: y0 + ih }, label, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
-        }
     }
 }
 

@@ -118,7 +118,7 @@ pub(crate) unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, lp: LP
             }
             if st(|s| s.menu.is_some()) {
                 match wp as u16 {
-                    VK_ESCAPE => close_menu(h),
+                    VK_ESCAPE => close_menu(),
                     VK_RETURN => {
                         let admin = st(|s| s.run) && GetKeyState(VK_CONTROL as i32) < 0 && GetKeyState(VK_SHIFT as i32) < 0;
                         run_menu(h, if admin { 1 } else { st(|s| s.menu.as_ref().map_or(0, |m| m.hot)) });
@@ -126,10 +126,11 @@ pub(crate) unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, lp: LP
                     k @ (VK_UP | VK_DOWN) => {
                         st(|s| {
                             if let Some(m) = s.menu.as_mut() {
-                                m.hot = if k == VK_DOWN { (m.hot + 1) % m.len } else { (m.hot + m.len - 1) % m.len };
+                                let n = m.items.len();
+                                m.hot = if k == VK_DOWN { (m.hot + 1) % n } else { (m.hot + n - 1) % n };
                             }
                         });
-                        InvalidateRect(h, null(), 0);
+                        redraw_menu();
                     }
                     _ => {}
                 }

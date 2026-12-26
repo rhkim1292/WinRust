@@ -18,10 +18,6 @@ pub(crate) struct View {
     pub(crate) offset: i32,
     pub(crate) composing: std::ops::Range<usize>, // the input method's unfinished text
     pub(crate) renaming: bool,
-    pub(crate) menu: Option<(i32, i32, usize, usize)>, // left, top, hot item, number of actions
-    pub(crate) menu_items: Vec<usize>, // the actions, as indexes into menu_labels()
-    pub(crate) menu_pinned: bool, // the menu's file is already in Start: item 3 reads "Remove from Start"
-    pub(crate) menu_search_pinned: bool, // the menu's file is pinned in search: item 4 reads "Unpin from search"
     pub(crate) purge: Option<PView>,
     pub(crate) run: bool,
     pub(crate) recent: bool, // rows are the search history (empty query)

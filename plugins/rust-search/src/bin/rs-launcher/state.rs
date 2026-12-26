@@ -182,8 +182,6 @@ pub(crate) fn target_height(s: &St) -> f32 {
     let base = p(history_h(s)) + if s.text.is_empty() && s.results.is_empty() { p(k.input_h) } else { p(k.rows_top() + rows * k.row_h + foot) };
     if s.purge.is_some() {
         p(history_h(s) + k.rows_top() + PANEL_H)
-    } else if let Some(m) = &s.menu {
-        base.max(p(history_h(s) + k.rows_top() + MENU_PAD * 2 + m.len as i32 * MENU_ITEM_H + 6))
     } else {
         base
     }

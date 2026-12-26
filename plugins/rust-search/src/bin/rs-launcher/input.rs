@@ -98,14 +98,9 @@ pub(crate) unsafe fn apply_style(main: HWND) {
             DeleteObject(f as _);
         }
     }
-    // Windows 11: rounded corners (square in the terminal and tiling styles), dark frame, border colour. Windows 10 rejects the corner attribute.
     let square = k.corners == Corners::Square;
-    let round = match k.corners { Corners::Square => 1i32, Corners::Round => 2, Corners::Small => 3 };
-    let (dark, border) = (!k.light as i32, if k.show_border { rgb(k.border) as i32 } else { -2 }); // -2: DWMWA_COLOR_NONE
-    let hr = DwmSetWindowAttribute(main, 33, &round as *const _ as _, 4);
-    DwmSetWindowAttribute(main, 20, &dark as *const _ as _, 4);
-    DwmSetWindowAttribute(main, 34, &border as *const _ as _, 4);
-    st(|s| s.round_with_region = hr != 0 && !square);
+    let framed = frame(main, k.show_border.then_some(k.border));
+    st(|s| s.round_with_region = !framed && !square);
     if square {
         SetWindowRgn(main, null_mut(), 1);
     }
@@ -141,14 +136,7 @@ pub(crate) unsafe fn handle_pointer(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> 
                 }
                 return Some(0);
             }
-            if let Some(hit) = menu_hit(pos.0, pos.1) {
-                if let Some(i) = hit {
-                    if st(|s| s.menu.as_mut().is_some_and(|m| std::mem::replace(&mut m.hot, i) != i)) {
-                        InvalidateRect(h, null(), 0);
-                    }
-                }
-                return Some(0);
-            }
+            if st(|s| s.menu.is_some()) { return Some(0); } // the selection stays on the row the menu is for
             let moved = st(|s| {
                 let far = (pos.0 - s.mouse.0).abs() + (pos.1 - s.mouse.1).abs() >= 8;
                 if far {
@@ -200,11 +188,7 @@ pub(crate) unsafe fn handle_pointer(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> 
                 }
                 return Some(0);
             }
-            match menu_hit((lp & 0xffff) as i16 as i32, ((lp >> 16) & 0xffff) as i16 as i32) {
-                Some(Some(i)) => { run_menu(h, i); return Some(0); }
-                Some(None) => { close_menu(h); return Some(0); }
-                None => {}
-            }
+            if st(|s| s.menu.is_some()) { close_menu(); return Some(0); } // a click beside the menu, which is a window of its own
             if st(|s| s.ta == 0.0) { return Some(0); } // fading out: a double click's second press must not open the row again
             if let Some(i) = row_at(((lp >> 16) & 0xffff) as i16 as i32) {
                 st(|s| s.sel = i);
@@ -217,7 +201,7 @@ pub(crate) unsafe fn handle_pointer(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> 
             let (x, y) = ((lp & 0xffff) as i16 as i32, ((lp >> 16) & 0xffff) as i16 as i32);
             match row_at(y) {
                 Some(i) if st(|s| s.rename.is_none() && s.purge.is_none() && s.results.get(i).is_some_and(|r| s.run || quick::split(r).is_none())) => open_menu(h, i, x, y),
-                _ => close_menu(h),
+                _ => close_menu(),
             }
             0
         }

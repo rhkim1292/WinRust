@@ -182,6 +182,7 @@ pub(crate) unsafe fn step(h: HWND) {
     SetLayeredWindowAttributes(h, 0, opacity(alpha), LWA_ALPHA);
     // no z-order change: show() put the card on top, and raising it every frame covered the IME candidate list (#138)
     SetWindowPos(h, null_mut(), x, y, w, hgt, SWP_NOACTIVATE | SWP_NOZORDER);
+    menu_follow(alpha, gone);
     if region {
         let r = (look().radius() as f32 * st(|s| s.scale)) as i32 * 2;
         SetWindowRgn(h, CreateRoundRectRgn(0, 0, w + 1, hgt + 1, r, r), 1);
@@ -297,4 +298,3 @@ pub(crate) unsafe fn apply_recent(h: HWND) {
     start_anim(h);
     check_recent(h);
 }
-
