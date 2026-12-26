@@ -12,10 +12,10 @@ pub(super) fn glow_row(y: i32, ramp: i32, lit: u32, bg: u32, flat: bool) -> u32 
 }
 
 /// Paints the general bar background over `cr`; `flat` leaves out the glow, the hairline and the light catch.
-pub(super) unsafe fn frosted_layer(dc: HDC, cr: RECT, flat: bool) {
+pub(super) unsafe fn frosted_layer(dc: HDC, cr: RECT, side_bar: bool, flat: bool) {
     let h = cr.bottom;
     let lit = mix(pal().bg, pal().text, 0.045);
-    if vert() {
+    if side_bar {
         fill(dc, cr, pal().bg, 0);
     } else {
         for y in 0..h {
@@ -26,16 +26,16 @@ pub(super) unsafe fn frosted_layer(dc: HDC, cr: RECT, flat: bool) {
     if flat {
         return;
     }
-    if vert() {
+    if side_bar {
         // the hairline faces the windows
         let x = if i18n::style::side() == i18n::style::Side::Left { cr.right - 1 } else { 0 };
         fill(dc, RECT { left: x, top: 0, right: x + 1, bottom: h }, pal().line, 0);
     }
     let edge = if at_top() { h - 1 } else { 0 }; // the hairline faces the windows
-    if !vert() {
+    if !side_bar {
         fill(dc, RECT { left: 0, top: edge, right: cr.right, bottom: edge + 1 }, pal().line, 0);
     }
-    if !at_top() && !vert() {
+    if !at_top() && !side_bar {
         fill(dc, RECT { left: 0, top: 1, right: cr.right, bottom: 2 }, mix(pal().bg, pal().text, 0.08), 0);
     }
 }

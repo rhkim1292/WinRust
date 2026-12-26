@@ -15,14 +15,11 @@ pub(super) unsafe fn real_bar(m: [i32; 4]) -> [i32; 4] {
     let known = GetMonitorInfoW(mon, &mut mi) != 0;
     let scale = SCALE.replace(dx as f32 / 96.0);
     let h = height();
-    let dock = (known && crate::mac_dock()).then(|| {
-        let r = mi.rcMonitor;
-        dock::place_of([r.left, r.top, r.right, r.bottom], crate::mon_id(mon))
-    });
+    let r = mi.rcMonitor;
+    let dock = known.then(|| pill::place([r.left, r.top, r.right, r.bottom], mon)).flatten();
     SCALE.set(scale);
     SetThreadDpiAwarenessContext(ctx);
     if known {
-        let r = mi.rcMonitor;
         let m = [r.left, r.top, r.right, r.bottom];
         dock.unwrap_or_else(|| bar_rect(m, h, at_top()))
     } else {
@@ -92,7 +89,7 @@ pub(super) unsafe fn monitors() -> Vec<Monitor> {
 
 /// The strip of the monitor `m` its bar `b` reserves: down (or up) to the screen's edge, the gap under a dock too.
 fn strip(m: [i32; 4], b: [i32; 4]) -> i32 {
-    if i18n::style::autohide() || (crate::mac_dock() && i18n::style::glass_cfg().fill) {
+    if i18n::style::autohide() || (crate::mac_dock() && i18n::style::glass_cfg().fill) || pill::over_windows() {
         0
     } else if at_top() {
         b[3] - m[1]
@@ -171,6 +168,7 @@ pub(crate) unsafe fn sync() {
             apply_opacity(w);
             let b = real_bar(m);
             SetWindowPos(w, HWND_TOPMOST, b[0], b[1], b[2] - b[0], b[3] - b[1], SWP_NOACTIVATE);
+            pill::shape(w, b);
             set_work_area(rect(work(m, strip(m, b), at_top())));
             InvalidateRect(w, null(), 0);
         }
@@ -226,11 +224,12 @@ pub(crate) unsafe fn update(main: HWND) {
             let shown = IsWindowVisible(w) != 0;
             let dock = crate::mac_dock();
             let b = if dock { dock::stands(w) } else { real_bar(m) };
+            pill::follow(w, b);
             let edge = if at_top() { pt.y <= m[1] } else { pt.y >= m[3] - 1 };
             let over = if dock {
                 dock::over(m, b, (pt.x, pt.y), shown) || (shown && crate::fullscreen::tray_in_use())
             } else {
-                pt.x >= b[0] && pt.x < b[2] && (edge || (shown && pt.y >= b[1] && pt.y < b[3]))
+                pt.x >= b[0] && pt.x < b[2] && (edge || (shown && pt.y >= b[1] && pt.y < if pill::on() { m[3] } else { b[3] })) // the gap under a pill too
             };
             let hides = match i18n::style::autohide_mode() {
                 i18n::style::AutoHide::Always => true,
@@ -279,6 +278,7 @@ pub(crate) unsafe fn release() {
         crate::drop_target::uninstall(w);
         KEPT.with_borrow_mut(|k| k.remove(&(w as isize)));
         dock::forget(w);
+        draw::forget(w);
         DestroyWindow(w);
         if let Some(slot) = FRAMES.with_borrow_mut(|frames| frames.remove(&w)) {
             slot.get().release();

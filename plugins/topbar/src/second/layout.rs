@@ -71,7 +71,7 @@ impl Side {
 /// A button is about 1.5x the icon wide with a hair of air between buttons: tighter than Windows' 8 px padding so the row
 /// stays compact while the icons themselves are large (24 px through the app icon size, see `icon_px`).
 pub(super) const BTN_W: i32 = 36; // button width, logical px
-const BTN_GAP: i32 = 2; // gap between buttons, logical px
+pub(super) const BTN_GAP: i32 = 2; // gap between buttons, logical px
 
 pub(super) fn clock_w() -> i32 {
     // Measure under at_monitor's scale (kept until a font, the scale or a text changes). The paint rectangle also leaves

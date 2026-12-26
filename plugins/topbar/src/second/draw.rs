@@ -4,6 +4,19 @@ use super::*;
 use super::HOT;
 use super::layout::*;
 
+thread_local! {
+    // each bar's background, drawn once per size and style as the main bar's is
+    static BACK: RefCell<HashMap<HWND, Cell<(HDC, HBITMAP, u64)>>> = RefCell::new(HashMap::new());
+}
+
+pub(super) unsafe fn forget(hwnd: HWND) {
+    if let Some(slot) = BACK.with_borrow_mut(|b| b.remove(&hwnd)) {
+        let (dc, bmp, _) = slot.get();
+        DeleteDC(dc);
+        DeleteObject(bmp);
+    }
+}
+
 pub(super) unsafe fn paint(hwnd: HWND) {
     if crate::mac_dock() {
         return dock::paint(hwnd);
@@ -32,8 +45,13 @@ pub(super) unsafe fn paint(hwnd: HWND) {
     let [f_txt, f_small, _, f_bold] = bar_fonts();
     let of = SelectObject(dc, f_txt);
     let p = pal();
-    if crate::win7() {
-        crate::paint::aero_layer(dc, cr); // the same aero pane as the main bar's, hairline included
+    if !style().glass() {
+        // the main bar's background; a bar here always lies along the edge, also with the main one on a side
+        BACK.with_borrow_mut(|back| {
+            let slot = back.entry(hwnd).or_insert_with(|| Cell::new((null_mut(), null_mut(), 0)));
+            let layer = crate::paint::cached_bg(slot, wdc, cr, false);
+            BitBlt(dc, 0, 0, cr.right, cr.bottom, layer, 0, 0, SRCCOPY);
+        });
     } else {
         fill(dc, cr, p.bg, 0);
         if crate::opt(crate::Opt::FlatBar) == 0 {

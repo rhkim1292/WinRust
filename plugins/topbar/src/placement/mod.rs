@@ -64,14 +64,8 @@ pub(super) unsafe fn place(hwnd: HWND) {
     BAR_WORK.set((work.left, work.top, work.right, work.bottom));
     set_work_area(work);
     let (x, w) = bar_x_w();
-    // the dock has rounded corners, the other styles are a plain strip. DWM smooths them; a window region is a 1-bit mask
-    // and left a staircase (#349), so the pill is only for Windows 10, which has no DWM rounding.
-    // The glass style cuts its own corners into the picture (liquid.rs), so Windows must not round the window as well:
-    // its smaller rounding and the shadow that comes with it showed as a faint second outline around the dock's ends.
-    let corner: i32 = if mac() || (dock() && style().square()) { 1 } else if dock() { 2 } else { 0 }; // DWMWA_WINDOW_CORNER_PREFERENCE: square / round / default
-    let dwm = DwmSetWindowAttribute(hwnd, 33, &corner as *const i32 as _, 4) == 0;
+    round_bar(hwnd, w);
     mac_glass(hwnd);
-    SetWindowRgn(hwnd, if dock() && !style().square() && !dwm { CreateRoundRectRgn(0, 0, w + 1, bar_h() + 1, bar_h(), bar_h()) } else { null_mut() }, 1);
     if vert() {
         SetWindowPos(hwnd, HWND_TOPMOST, bar_x(), my, bar_h(), cy, SWP_NOACTIVATE | SWP_NOZORDER);
     } else {
@@ -81,6 +75,17 @@ pub(super) unsafe fn place(hwnd: HWND) {
     }
     InvalidateRect(hwnd, null(), 0);
     second::sync();
+}
+
+/// The corners of a bar window `w` px wide, the main one or another monitor's.
+pub(crate) unsafe fn round_bar(hwnd: HWND, w: i32) {
+    // the dock has rounded corners, the other styles are a plain strip. DWM smooths them; a window region is a 1-bit mask
+    // and left a staircase (#349), so the pill is only for Windows 10, which has no DWM rounding.
+    // The glass style cuts its own corners into the picture (liquid.rs), so Windows must not round the window as well:
+    // its smaller rounding and the shadow that comes with it showed as a faint second outline around the dock's ends.
+    let corner: i32 = if mac() || (dock() && style().square()) { 1 } else if dock() { 2 } else { 0 }; // DWMWA_WINDOW_CORNER_PREFERENCE: square / round / default
+    let dwm = DwmSetWindowAttribute(hwnd, 33, &corner as *const i32 as _, 4) == 0;
+    SetWindowRgn(hwnd, if dock() && !style().square() && !dwm { CreateRoundRectRgn(0, 0, w + 1, bar_h() + 1, bar_h(), bar_h()) } else { null_mut() }, 1);
 }
 
 /// The macOS style's frosted glass and hairline border on a bar or panel window, or neither in the other styles.

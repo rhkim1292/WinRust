@@ -1,6 +1,6 @@
 //! topbar: a bar on every other monitor (#124), like Windows 11's: Start, the same pins and windows, the clock, and the
 //! tray icons chosen for that monitor (#305). The system group stays on the main bar. With the Oxid style it is the main
-//! dock itself, drawn a second time (dock.rs).
+//! dock itself, drawn a second time (dock.rs); where the main bar is a floating dock, a pill like it (pill.rs).
 //! shortcut: always horizontal (a side bar is a plain strip here), no tooltips; a button with windows shows their
 //! previews on hover, and a click on one with several steps through them. A right click opens the same menus as on the primary
 //! bar (app menu, the bar menu, Start, the clock), over this bar at the click.
@@ -208,6 +208,7 @@ mod clock_width;
 mod draw;
 mod layout;
 mod monitors;
+mod pill;
 mod wnd;
 #[cfg(test)]
 mod second_tests;

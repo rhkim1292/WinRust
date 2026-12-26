@@ -42,11 +42,16 @@ pub(super) unsafe fn replace_dc_bitmap(dc: HDC, old: HBITMAP, next: HBITMAP) -> 
 
 /// The bar's background for this size, side and style, redrawn only when one of them changes.
 pub(super) unsafe fn bg_layer(wdc: HDC, cr: RECT) -> HDC {
+    BG.with(|slot| cached_bg(slot, wdc, cr, vert()))
+}
+
+/// `bg_layer` kept in `slot`, for a bar that stands on an edge (`side_bar`) or lies along one.
+pub(crate) unsafe fn cached_bg(slot: &Cell<(HDC, HBITMAP, u64)>, wdc: HDC, cr: RECT, side_bar: bool) -> HDC {
     let h = cr.bottom;
     let p = pal();
     let flat = crate::opt(Opt::FlatBar) != 0;
-    let key = key_of((cr.right, h, vert(), at_top(), i18n::style::side() == i18n::style::Side::Left, style().light(), format!("{:?}", style()), [p.bg, p.text, p.line, p.accent], SCALE.get().to_bits(), flat));
-    let (mut dc, mut bmp, k) = BG.get();
+    let key = key_of((cr.right, h, (vert(), side_bar), at_top(), i18n::style::side() == i18n::style::Side::Left, style().light(), format!("{:?}", style()), [p.bg, p.text, p.line, p.accent], SCALE.get().to_bits(), flat));
+    let (mut dc, mut bmp, k) = slot.get();
     if k == key && !dc.is_null() {
         return dc;
     }
@@ -56,7 +61,7 @@ pub(super) unsafe fn bg_layer(wdc: HDC, cr: RECT) -> HDC {
     let next = CreateCompatibleBitmap(wdc, cr.right, h);
     if !next.is_null() {
         bmp = replace_dc_bitmap(dc, bmp, next);
-        BG.set((dc, bmp, key));
+        slot.set((dc, bmp, key));
     }
     if style().glass() {
         // clear glass: DWM shows its blur where the bar is black, and draws the rim
@@ -67,14 +72,14 @@ pub(super) unsafe fn bg_layer(wdc: HDC, cr: RECT) -> HDC {
         // flat button face with the white highlight on the side that faces the windows
         fill(dc, cr, p.bg, 0);
         let edge = if at_top() { h - sc(2) } else { sc(1) };
-        if !vert() { fill(dc, RECT { left: 0, top: edge, right: cr.right, bottom: edge + sc(1) }, rgb(255, 255, 255), 0); }
+        if !side_bar { fill(dc, RECT { left: 0, top: edge, right: cr.right, bottom: edge + sc(1) }, rgb(255, 255, 255), 0); }
         return dc;
     }
     if win7() {
         aero_layer(dc, cr);
         return dc;
     }
-    super::frosted::frosted_layer(dc, cr, flat);
+    super::frosted::frosted_layer(dc, cr, side_bar, flat);
     dc
 }
 
