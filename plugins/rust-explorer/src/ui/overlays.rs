@@ -34,7 +34,7 @@ pub(crate) unsafe fn draw_link_arrows(list: HWND, dc: HDC, cr: RECT, details: bo
     for i in in_view(list) {
         let link = ST.with(|c| c.try_borrow().ok().and_then(|st| {
             let r = st.rows.get(i as usize)?;
-            (!r.hdr && !(this_pc(&st.dir) && !searching()) && crate::desk_arrow::is_shortcut_name(&r.name)).then_some(())
+            (!r.hdr && !(no_folder(&st.dir) && !searching()) && crate::desk_arrow::is_shortcut_name(&r.name)).then_some(())
         }).is_some());
         if !link { continue; }
         if details {

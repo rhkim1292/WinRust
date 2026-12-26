@@ -104,6 +104,11 @@ pub(super) fn rows_sorted_complete(dir: &PathBuf, order: (usize, bool)) -> Optio
 
 fn read_sorted(dir: &PathBuf, (col, asc): (usize, bool), complete: bool) -> Result<Vec<Row>, Option<i32>> {
     if this_pc(dir) { return Ok(ui::drive_rows()); }
+    if network::is_network(dir) {
+        let mut rows = network::rows();
+        sort_rows(&mut rows, col, asc, None);
+        return Ok(rows);
+    }
     if let Some(server) = unc_server(dir) { // bare \\server: its shares, like Explorer's network computer
         let mut rows: Vec<Row> = shares_of_cached(&server).ok_or(None)?.into_iter().map(|name| Row { display_date: None, name, dir: true, size: SIZE_UNKNOWN, time: 0, icon: -1, thumb: -2, hdr: false, grp: -1 }).collect();
         sort_rows(&mut rows, col, asc, None);
@@ -161,7 +166,7 @@ fn read_sorted(dir: &PathBuf, (col, asc): (usize, bool), complete: bool) -> Resu
 /// Loads `dir` into the file list and the active tab. Unreadable dir (access denied, gone) leaves the view unchanged.
 /// Never call with ST borrowed: the list sends GETDISPINFO back into the window proc.
 pub(crate) fn changed_at(dir: &Path) -> Option<std::time::SystemTime> {
-    if unc_server(dir).is_some() { return None; } // bare \\server: not a file-system folder, do not wait on the network
+    if unc_server(dir).is_some() || network::is_network(dir) { return None; } // bare \\server: not a file-system folder, do not wait on the network
     exact::metadata(dir).and_then(|m| m.modified()).ok()
 }
 

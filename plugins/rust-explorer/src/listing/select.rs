@@ -38,8 +38,8 @@ pub(crate) fn small_columns(list: HWND) {
 /// (list, current dir, full paths of the selected rows)
 pub(crate) fn selected() -> (HWND, PathBuf, Vec<PathBuf>) {
     ST.with_borrow(|st| {
-        // Drive roots are destinations, not ordinary rows you can cut, rename or delete.
-        if this_pc(&st.dir) && !ui::searching() { return (st.list, st.dir.clone(), Vec::new()); }
+        // Drive roots and network devices are destinations, not ordinary rows you can cut, rename or delete.
+        if no_folder(&st.dir) && !ui::searching() { return (st.list, st.dir.clone(), Vec::new()); }
         let (mut sel, mut i) = (vec![], -1isize);
         loop {
             i = put(st.list, LVM_GETNEXTITEM, i as usize, LVNI_SELECTED as isize);

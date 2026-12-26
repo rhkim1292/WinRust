@@ -61,7 +61,7 @@ mod drop_effect;
 mod startup; mod navigate;
 mod rowicons; // the icons of the file list, read in the background
 mod details; // the details pane on the right of the list (icon, name, type / size / location / date, Properties)
-mod finding;
+mod finding; mod network; // network: the "Network" place, devices searched for only while it is open
 mod edits;
 mod clipboard_file;
 mod clipcue; // the cue on files waiting on the clipboard: cut = dimmed icon, copy = outline (#681)

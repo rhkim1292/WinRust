@@ -24,7 +24,7 @@ pub(super) use group::{
 #[cfg(test)]
 pub(super) use group::{bucket_of_day, BCTX, BucketCtx};
 pub(super) use icon_groups::{icon_group_label, sync_group_state};
-pub(super) use load::{load, relist};
+pub(super) use load::{load, load_rows, relist};
 pub(super) use reader::{Answer, answered, go, go_tab, front, go_then, loading, on_worker, start, reload, reload_then, reopen};
 pub(super) use refresh::refresh_if_changed;
 pub(super) use rows::{
@@ -146,7 +146,7 @@ pub(super) fn same_path(a: &str, b: &str) -> bool { a.trim_end_matches(['\\', '/
 /// The headings the rows of `dir` are shown under: Windows groups the Downloads folder by date out of the box,
 /// and the folder menu can switch grouping on everywhere (or off in Downloads).
 pub(super) fn group_by(dir: &Path) -> Option<Group> {
-    if cfg!(test) || desk() || this_pc(dir) || ui::searching() { return None; }
+    if cfg!(test) || desk() || no_folder(dir) || ui::searching() { return None; }
     if sh::is_portable(&dir.to_path_buf()) { return None; }
     let downloads = is_downloads(dir);
     group_of_markers(downloads, if downloads { group_off_marker() } else { group_marker() }.exists(), group_type_marker(downloads).exists())

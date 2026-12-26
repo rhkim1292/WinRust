@@ -9,7 +9,7 @@ fn use_desktop_shell_bg(desktop: bool, full_menu: bool) -> bool { desktop && ful
 /// options of the file manager, which would make the right-click menu too long.
 #[allow(unsafe_op_in_unsafe_fn)]
 pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>, switches: bool) {
-    if this_pc(&cur_dir()) {
+    if no_folder(&cur_dir()) {
         let menu = CreatePopupMenu();
         menu::item(menu, 1, "\u{E72C}", t!("Обновить", "Refresh", ja: "最新の情報に更新", pt: "Atualizar", zh: "刷新", es: "Actualizar", de: "Aktualisieren", fr: "Actualiser", tr: "Yenile", tw: "重新整理", uk: "Оновити"), false);
         let views = CreatePopupMenu();

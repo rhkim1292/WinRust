@@ -47,7 +47,7 @@ pub(crate) unsafe fn refresh_if_changed(h: HWND) { unsafe {
         InvalidateRect(list, ptr::null(), 0); // This PC draws free space from the drive table: no reload, the selection stays
         details::refresh();
     }
-    if ui::searching() || this_pc(&dir) || sh::is_portable(&dir) || unc_server(&dir).is_some() { return; }
+    if ui::searching() || no_folder(&dir) || sh::is_portable(&dir) || unc_server(&dir).is_some() { return; }
     let Some(network) = network_path(&dir, ui::known_local_drive) else { return; };
     let now = Instant::now();
     if network && !network_due(LAST_NETWORK_SCAN.get(), now) { return; }

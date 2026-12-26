@@ -44,7 +44,7 @@ pub use layout::{clear_remote_tab_drag, new_menu_anchor, place_edit, remote_tab_
 pub(crate) use layout::*;
 pub use paint::{gdiplus_start};
 pub(crate) use paint::*;
-pub use status::{paint_status, status_dirty};
+pub use status::{paint_status, status_dirty, status_dirty_now};
 pub use tips::{dismiss_tip};
 pub(crate) use tips::*;
 pub use nav_pins::{HOME_ROW, nav_at, nav_hot, nav_pin_hot, nav_pin_zone, nav_refresh, nav_refresh_pins, nav_window, onedrive, onedrive_hidden, pin_action, save_pin, save_pin_place, set_onedrive_hidden};
@@ -138,7 +138,7 @@ pub(crate) fn crumb_at(x: i32, y: i32) -> Option<usize> { CRUMBS.with_borrow(|c|
 
 /// Path parts with the folder each one opens: C:\Users\me -> [("C:", C:\), ("Users", C:\Users), ("me", C:\Users\me)].
 pub(crate) fn crumbs_of(dir: &Path) -> Vec<(String, PathBuf)> {
-    if this_pc(dir) { return vec![(pc_label().into(), dir.to_path_buf())]; }
+    if no_folder(dir) { return vec![(address_text(dir), dir.to_path_buf())]; }
     let mut acc = PathBuf::new();
     dir.components().filter_map(|c| {
         acc.push(c.as_os_str());

@@ -175,7 +175,7 @@ pub(super) fn search(h: HWND, q: &str) {
     // the drives whose index is asked, and the folder walked when they have none
     let (drives, root, where_, walked) = match (scope, drive_of(&dir)) {
         (SearchScope::All, _) => {
-            let walked = if this_pc(&dir) { String::new() } else { folder_where() }; // This PC: every drive, as with an index
+            let walked = if no_folder(&dir) { String::new() } else { folder_where() }; // This PC: every drive, as with an index
             (('A'..='Z').collect(), dir, String::new(), walked)
         }
         (SearchScope::Drive, Some(d)) => {

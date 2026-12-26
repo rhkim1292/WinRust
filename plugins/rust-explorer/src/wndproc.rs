@@ -223,7 +223,7 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
                         let list = ST.with_borrow(|s| s.list);
                         if let Some(drive) = drive_at(put(list, LVM_GETNEXTITEM, usize::MAX, LVNI_SELECTED as isize)) { properties(&drive); }
                     }
-                    3 => { let (_, dir, sel) = selected(); if sel.is_empty() { properties(&dir) } else { properties_many(h, &sel) } }
+                    3 => { let (_, dir, sel) = selected(); if network::here() {} else if sel.is_empty() { properties(&dir) } else { properties_many(h, &sel) } }
                     5 => address_focus(),
                     _ => if let Some(p) = up_target(&cur_dir()) { go(h, p) },
                 }
@@ -300,6 +300,8 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
                         if !q.trim().is_empty() { search(h, q.trim()); SetFocus(list); return 0; } // keep the query in the bar
                     } else if is_this_pc_address(text) || text.eq_ignore_ascii_case(pc_label()) {
                         load(h, THIS_PC.into());
+                    } else if network::is_address(text) {
+                        go(h, network::PLACE.into());
                     } else {
                         open_path(h, address_path(text));
                     }

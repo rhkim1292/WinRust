@@ -18,7 +18,7 @@ pub(super) fn load_read(h: HWND, dir: PathBuf, seen: Option<std::time::SystemTim
 /// Another view of the folder on screen: its rows are laid out anew, the disk is not read.
 pub(crate) fn relist(h: HWND) {
     let dir = cur_dir();
-    if desk() || ui::searching() || this_pc(&dir) || dir.as_os_str().is_empty() { return load(h, dir); }
+    if desk() || ui::searching() || no_folder(&dir) || dir.as_os_str().is_empty() { return load(h, dir); }
     let mut rows: Vec<Row> = ST.with_borrow_mut(|st| {
         let State { rows, hidden, .. } = st;
         rows.drain(..).chain(hidden.iter_mut().flat_map(std::mem::take)).filter(|r| !r.hdr).collect()
@@ -32,7 +32,8 @@ type Ready = (Option<std::time::SystemTime>, (usize, bool), Vec<Row>);
 
 fn load_with(h: HWND, dir: PathBuf, ready: Option<Ready>) {
     let moved = ST.with_borrow(|st| st.dir != dir);
-    if moved || ui::searching() { wm::NETWORK_NAV.bump(); } // hits still on their way must not take the folder's place
+    let arrived = moved || ui::searching();
+    if arrived { wm::NETWORK_NAV.bump(); } // hits still on their way must not take the folder's place
     let seen = ready.as_ref().map_or_else(|| changed_at(&dir), |r| r.0); // taken before reading, so a change in between is not missed
     let sort = (SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed));
     let set_sort = |(col, asc)| { SORT_COL.store(col, Relaxed); SORT_ASC.store(asc, Relaxed); };
@@ -63,7 +64,9 @@ fn load_with(h: HWND, dir: PathBuf, ready: Option<Ready>) {
         return
     };
     if moved && !desk() { folders::visited(&dir); }
+    let devices = arrived && network::is_network(&dir);
     load_rows(h, dir, seen, rows, false);
+    if devices { network::search(h); }
 }
 
 /// Shows `rows` of another folder, sorted by `sort`: the second half of `load`, for rows read on a worker.
@@ -90,7 +93,7 @@ fn show(h: HWND, dir: PathBuf, seen: Option<std::time::SystemTime>, rows: Vec<Ro
     load_rows(h, dir, seen, rows, quiet);
 }
 
-pub(super) fn load_rows(h: HWND, dir: PathBuf, seen: Option<std::time::SystemTime>, mut rows: Vec<Row>, network_refresh: bool) {
+pub(crate) fn load_rows(h: HWND, dir: PathBuf, seen: Option<std::time::SystemTime>, mut rows: Vec<Row>, network_refresh: bool) {
     super::reader::loaded();
     let from = cur_dir(); // going up from it selects the folder we were in (#879)
     sync_group_state(); // the icon list's own folds are about to be rebuilt or hidden
@@ -131,7 +134,7 @@ pub(super) fn load_rows(h: HWND, dir: PathBuf, seen: Option<std::time::SystemTim
         }
     }
     unsafe { SetWindowTextW(edit, w(&address_text(&dir)).as_ptr()) };
-    if !network_refresh { shellwin::navigated(h as isize, &dir); } // shell parsing can contact the server
+    if !network_refresh { shellwin::navigated(h as isize, network::for_shell(&dir)); } // shell parsing can contact the server
     if !desk() { list_view(list, this_pc(&dir)); unsafe { ui::measure_columns(main_list, same) }; ui::place_edit(tab); }
     tab_text(tab, active, &label(&dir), false);
     ui::nav_dirty(); // the pane highlights where we are

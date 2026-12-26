@@ -49,7 +49,7 @@ pub(crate) fn layout(cw: i32, n: usize) -> Layout {
     let view = rc(side.left - sc(4) - bs, by0, side.left - sc(4), by1);
     let search = rc(view.left - sc(4) - bs, by0, view.left - sc(4), by1);
     let reload = btn(3);
-    let (can_new, drives) = ST.with(|s| s.try_borrow().map_or((false, false), |s| (can_create(&s.dir), this_pc(&s.dir))));
+    let (can_new, drives) = ST.with(|s| s.try_borrow().map_or((false, false), |s| (can_create(&s.dir), no_folder(&s.dir))));
     let new = if can_new { let l = reload.right + sc(6); rc(l, by0, l + new_button_w(), by1) } else { rc(0, 0, 0, 0) };
     let start = if can_new { new.right } else { reload.right } + sc(8);
     // command buttons only while the address pill keeps a usable width

@@ -272,7 +272,7 @@ pub(super) fn remember_view(from: HWND, dir: &Path, view: (bool, i32)) {
 
 /// `dir` was opened: score it in memory and write back after a pause.
 pub(super) fn visited(dir: &Path) {
-    if this_pc(dir) { return; }
+    if no_folder(dir) { return; }
     let mut c = synced();
     let key = norm(&dir.to_string_lossy());
     let i = match c.index.get(&key) {

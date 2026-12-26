@@ -125,7 +125,7 @@ impl Action {
     pub fn for_path(path: &Path, pins: &[PathBuf]) -> Option<Self> {
         let path = normalize(path)?;
         if pins.iter().any(|p| same_path(p, &path)) { Some(Self::Unpin) }
-        else { path.is_dir().then_some(Self::Pin) }
+        else { (path.to_str().is_some_and(|p| unc_server_root(p).is_some()) || path.is_dir()).then_some(Self::Pin) } // a bare `\\server` is no folder to Windows
     }
 
     pub fn label(self) -> &'static str {
@@ -249,6 +249,8 @@ mod tests {
         assert_eq!(paths, [PathBuf::from(r"\\server"), PathBuf::from(r"\\server\share\Sub"), PathBuf::from(r"\\server\share\")]);
         assert!(normalize(Path::new(r"\server")).is_none());
         assert!(normalize(Path::new(r"\\")).is_none());
+        assert!(Action::for_path(Path::new(r"\\server"), &[]) == Some(Action::Pin));
+        assert!(Action::for_path(Path::new(r"\\SERVER"), &paths) == Some(Action::Unpin));
     }
 
     #[test]

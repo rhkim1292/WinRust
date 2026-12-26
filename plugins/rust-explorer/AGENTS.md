@@ -32,6 +32,7 @@ The file manager, Recycle Bin and desktop. `main.rs` wires modules, re-exports s
 | `menu/` | WinRust menu drawing on top of native, keyboard-accessible popup menus. |
 | `menus/` | the context menus and "open terminal here". |
 | `navigate/` | going to folders, the address bar, tabs and drive names. |
+| `network/` | "Network" of the left pane, a place with the path `\\`: file servers and devices, searched for only while it is on screen (`mod.rs` rows, cache and opening; `discover.rs` the search, on a worker; `device_menu.rs`). Its rows are no files: `no_folder` is This PC or Network. |
 | `newfile/` | "New" submenu: registry ShellNew file types with their icons, plus "Shortcut…" (`shortcut.rs`, #1888) and "New file type…". |
 | `openwith.rs` | "Open with…" (#667): Windows' picker when Explorer is the shell, else our own list of the file type's programs (`IAssocHandler`) and "Choose another app…". |
 | `ownstyle.rs` | the file manager's own theme (#1426, "Theme" in the View menu): as the bar, as Windows' app mode, or a fixed style. |
@@ -42,7 +43,7 @@ The file manager, Recycle Bin and desktop. `main.rs` wires modules, re-exports s
 | `progress/` | Windows 11 style file-operation progress dialog and `panel.rs`. |
 | `recycle/` | rust-explorer --bin: the Recycle Bin window (reads `$Recycle.Bin\<SID>\$I*`). |
 | `rowicons.rs` | the icons of the file list: the general icon at once, a file's own read by background threads, the row drawn last first. |
-| `sh/` | Shell COM integration: file ops, portable/MTP, clipboard/thumbs, context menu, drag-and-drop (`mod.rs`, `portable.rs`, `fileop.rs`, `rename_sink.rs`, `clip.rs`, `menu_util.rs`, `menu.rs`, `site.rs` = the desktop as its full Windows menu sees it, `drop_util.rs`, `drop.rs`, `tab_drop.rs`). |
+| `sh/` | Shell COM integration: file ops, portable/MTP, clipboard/thumbs, context menu, drag-and-drop (`mod.rs`, `portable.rs`, `fileop.rs`, `netfolder.rs` = Windows' own list of network devices, `rename_sink.rs`, `clip.rs`, `menu_util.rs`, `menu.rs`, `site.rs` = the desktop as its full Windows menu sees it, `drop_util.rs`, `drop.rs`, `tab_drop.rs`). |
 | `share/` | Windows share dialog integration. |
 | `shellwin.rs` | Makes the file manager findable as a shell window (`SHOpenFolderAndSelectItems`). |
 | `slideshow.rs` | Windows' desktop slideshow (`slideshow.ini`, `Desktop Slideshow` key), moved on by a background thread while Explorer is not the shell (#1934). |

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use windows::{core::*, Win32::{Foundation::*, System::{Com::*, Ole::*}, UI::Shell::*}};
 
 mod portable;
+mod netfolder;
 #[allow(clippy::duplicate_mod)]
 mod fileop;
 mod rename_sink;
@@ -20,6 +21,7 @@ mod tab_drop;
 
 pub use portable::{PORTABLE, is_portable, paste_target, portable_devices, portable_rows, open_portable};
 use portable::name_of;
+pub use netfolder::{network_items, open_network_item};
 
 pub use fileop::{paste_items, fileop, move_as, copy_as, delete_recycle, rename};
 #[cfg(test)]

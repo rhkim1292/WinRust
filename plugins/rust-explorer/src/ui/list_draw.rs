@@ -156,6 +156,8 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
                     } else {
                         t!("Ничего не найдено", "Nothing found", ja: "何も見つかりません", pt: "Nada encontrado", zh: "未找到任何内容", es: "No se encontró nada", de: "Nichts gefunden", fr: "Aucun résultat", tr: "Bir şey bulunamadı", tw: "找不到任何項目", ko: "검색 결과가 없습니다", uk: "Нічого не знайдено")
                     }
+                } else if network::here() {
+                    network::state_text()
                 } else {
                     t!("Эта папка пуста", "This folder is empty", ja: "このフォルダーは空です", pt: "Esta pasta está vazia", zh: "此文件夹为空", es: "Esta carpeta está vacía", de: "Dieser Ordner ist leer", fr: "Ce dossier est vide", tr: "Bu klasör boş", tw: "此資料夾是空的", ko: "이 폴더는 비어 있습니다", uk: "Ця тека порожня")
                 };
@@ -246,7 +248,7 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
                     usage_bar(dc, rc(right - sc(USAGE_W), mid - sc(3), right, mid - sc(3) + sc(7)), bg, cap);
                 }
             }
-            let kind = if drives { drive_text(&name, 2) } else { type_text(&name, is_dir) };
+            let kind = if drives { drive_text(&name, 2) } else { network::type_in(&crate::cur_dir(), &name, is_dir) };
             text(dc, &kind, rc(x[2] + sc(10), pill.top, x[3] - sc(8), pill.bottom), dim, DT_LEFT | DT_PATH_ELLIPSIS);
             if drives || size != SIZE_UNKNOWN { // folders show their size once the background walk has found it
                 let capacity = if drives { drive_text(&name, 3) } else { size_text(size) };

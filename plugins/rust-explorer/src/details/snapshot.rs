@@ -83,6 +83,13 @@ pub(super) fn snapshot() -> Info {
         let name = if sel.count == 0 { pc_label().to_string() } else { selected_title(sel.count) };
         return Info { path: PathBuf::from(THIS_PC), name, fields: vec![], icon: ui::stock_icon(SIID_DESKTOPPC), can_props: false, pic: false, stamp: (0, 0) };
     }
+    if network::is_network(&dir) && !ui::searching() {
+        let (one, many) = (sel.first.as_ref().filter(|_| sel.count == 1), sel.count > 1);
+        let fields = one.map_or_else(Vec::new, |r| vec![Field { cap: type_label(), val: network::type_in(&dir, &r.0, r.1) }, Field { cap: location_label(), val: network::label().into() }]);
+        let name = one.map_or_else(|| if many { selected_title(sel.count) } else { network::label().into() }, |r| r.0.clone());
+        let icon = one.map_or_else(|| ui::stock_icon(SIID_MYNETWORK), |r| r.4);
+        return Info { path: dir, name, fields, icon, can_props: false, pic: false, stamp: (0, 0) };
+    }
     if let Some((name, is_dir, size, time, icon)) = &sel.first {
         if sel.count > 1 {
             let mut fields = vec![];

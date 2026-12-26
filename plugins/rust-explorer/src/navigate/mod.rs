@@ -1,6 +1,7 @@
 //! rust-explorer: going to folders, the address bar, tabs and drive names.
 //! (split out of main.rs; shares its items through `super::*`).
 pub(super) use view::wheel_steps;
+pub(super) use network::no_folder;
 
 use super::*;
 
@@ -102,7 +103,7 @@ pub(super) fn open_path(h: HWND, p: PathBuf) {
     } else if p.is_absolute() && !remote(&p) && p.is_file() && zipx::split_zip(&p).is_none() {
         unsafe { activate(h, p, false) }; // a file's path opens the file, as in Explorer
     // a full path is no command: `go` reads it on a worker, asking here would freeze the window on a mapped drive that is offline
-    } else if p.is_absolute() || this_pc(&p) || is_bin(&p) || sh::is_portable(&p) || zipx::split_zip(&p).is_some() || p.is_dir() || !run_address_cmd(h, &p.to_string_lossy(), &cur_dir()) {
+    } else if p.is_absolute() || no_folder(&p) || is_bin(&p) || sh::is_portable(&p) || zipx::split_zip(&p).is_some() || p.is_dir() || !run_address_cmd(h, &p.to_string_lossy(), &cur_dir()) {
         go(h, p);
     }
 }
@@ -242,7 +243,7 @@ pub(super) fn this_pc(path: &Path) -> bool { path.as_os_str() == THIS_PC }
 pub(super) fn pc_label() -> &'static str { t!("Этот компьютер", "This PC", ja: "PC", pt: "Este Computador", zh: "此电脑", es: "Este equipo", de: "Dieser PC", fr: "Ce PC", tr: "Bu Bilgisayar", tw: "本機", ko: "내 PC", uk: "Цей ПК") }
 
 pub(super) fn address_text(path: &Path) -> String {
-    if this_pc(path) { pc_label().into() } else { path.to_string_lossy().into_owned() }
+    if this_pc(path) { pc_label().into() } else if network::is_network(path) { network::label().into() } else { path.to_string_lossy().into_owned() }
 }
 
 pub(super) fn window_target() -> (PathBuf, Option<String>) {
@@ -263,7 +264,7 @@ pub(super) fn drive_at(i: isize) -> Option<PathBuf> {
 }
 
 pub(super) fn label(dir: &PathBuf) -> String {
-    if this_pc(dir) { return pc_label().into(); }
+    if no_folder(dir) { return address_text(dir); }
     dir.file_name().map_or_else(|| dir.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned())
 }
 

@@ -67,6 +67,7 @@ pub unsafe fn paint_status(h: HWND) {
             (s, 0) => format!("{}  \u{00B7}  {}", items_text(n), selected(s)),
             (s, b) => format!("{}  \u{00B7}  {}  \u{00B7}  {}", items_text(n), selected(s), size_text(b)),
         };
+        let left = if network::here() && network::searching() { format!("{left}  \u{00B7}  {}", network::state_text()) } else { left };
         let left = crate::jobs::status_text().unwrap_or(left); // a copy, packing or unpacking in progress
         let by = [
             t!("Имя", "Name", ja: "名前", pt: "Nome", zh: "名称", es: "Nombre", fr: "Nom", tr: "Ad", tw: "名稱", ko: "이름", uk: "Ім'я"),
@@ -87,6 +88,9 @@ pub unsafe fn paint_status(h: HWND) {
     }
     EndPaint(h, &ps);
 }
+
+/// `status_dirty` for safe code.
+pub fn status_dirty_now(h: HWND) { unsafe { status_dirty(h) } }
 
 pub unsafe fn status_dirty(h: HWND) {
     let mut cr: RECT = std::mem::zeroed();
