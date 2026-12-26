@@ -134,10 +134,10 @@ pub(crate) unsafe fn repair_work_areas() {
         for (m, current) in list {
             let b = real_bar(m);
             let want = work(m, strip(m, b), at_top());
-            if current != want { set_work_area(rect(want)); }
+            if !crate::appbar::holds(m, want, current) { set_work_area(rect(want)); }
         }
         for (m, current) in free_work_areas(&barred) {
-            if current != m { set_work_area(rect(m)); }
+            if !crate::appbar::holds(m, m, current) { set_work_area(rect(m)); }
         }
     });
 }

@@ -114,7 +114,12 @@ pub(crate) fn settling() -> bool {
 /// The current work area `now` as `workarea::drifted` compares it with what our bar leaves (`own`): `own` when only the
 /// strips of other programs' bars are missing from it, an empty one when it is anything else.
 pub(crate) fn seen(m: [i32; 4], own: [i32; 4], now: [i32; 4]) -> [i32; 4] {
-    if now == clear(m, own) { own } else { [0; 4] }
+    if holds(m, own, now) { own } else { [0; 4] }
+}
+
+/// True when the work area `now` is what our bar (`own`) and the strips of other programs' bars leave of the monitor `m`.
+pub(crate) fn holds(m: [i32; 4], own: [i32; 4], now: [i32; 4]) -> bool {
+    now == clear(m, own)
 }
 
 /// The monitor under the middle of `rc` and what our own bar leaves of it.
@@ -250,6 +255,7 @@ mod tests {
         BARS.set(vec![Appbar { hwnd: me, callback: 0, strip: Some((ABE_TOP, TOP)) }]);
         assert_eq!(seen(M, M, [0, 57, 2560, 1440]), M);
         assert_ne!(seen(M, M, M), M);
+        assert!(!holds(M, M, M)); // just claimed: the monitor still has its whole area and needs the repair
         assert_eq!(seen(LEFT, LEFT, LEFT), LEFT);
         BARS.set(vec![Appbar { hwnd: 1, callback: 0, strip: Some((ABE_TOP, TOP)) }]); // its window is gone
         assert_eq!(clear(M, M), M);
