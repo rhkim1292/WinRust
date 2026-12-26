@@ -258,7 +258,7 @@ pub fn make_primary() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::config::{hdr_state, percent};
+    use super::config::{hdr_state, hdr_state_2, percent};
 
     #[test]
     fn scale_steps_are_relative_to_the_recommended_one() {
@@ -283,6 +283,15 @@ mod tests {
         assert_eq!(hdr_state(1), Some(false));
         assert_eq!(hdr_state(3), Some(true));
         assert_eq!(hdr_state(1 | 8), None);
+    }
+
+    #[test]
+    fn colour_management_is_not_hdr() {
+        assert_eq!(hdr_state_2(0xD7), Some(false)); // read from a display with HDR off and automatic colour management on
+        assert_eq!(hdr_state_2(0xD7 | 0x20), Some(true));
+        assert_eq!(hdr_state_2(0x10), Some(false));
+        assert_eq!(hdr_state_2(0xC3), None); // wide colour only, no HDR
+        assert_eq!(hdr_state_2(0x30 | 8), None); // limited by policy
     }
 
     #[test]

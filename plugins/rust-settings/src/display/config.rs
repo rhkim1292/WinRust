@@ -209,15 +209,39 @@ struct ColorGet {
     bits: u32,
 }
 
+// Windows 11 24H2 and later tell HDR and automatic colour management (wide colour, WCG) apart. The older query above sets its
+// "enabled" bit for either of them, so there it is only the fallback. windows-sys does not have these yet (wingdi.h).
+const GET_ADVANCED_COLOR_INFO_2: i32 = 15;
+const SET_HDR_STATE: i32 = 16;
+
+#[repr(C)]
+struct ColorGet2 {
+    h: DISPLAYCONFIG_DEVICE_INFO_HEADER,
+    value: u32, // bit 3 limited by policy, bit 4 HDR supported, bit 5 HDR switched on, bits 6 and 7 the same for wide colour
+    encoding: i32,
+    bits: u32,
+    mode: i32,
+}
+
+/// The parameter of both SET_HDR_STATE and the older DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE.
 #[repr(C)]
 struct ColorSet {
     h: DISPLAYCONFIG_DEVICE_INFO_HEADER,
     enable: u32,
 }
 
+/// The flags of `ColorGet2`; None on a Windows older than 11 24H2.
+fn color_flags_2(p: &DISPLAYCONFIG_PATH_INFO) -> Option<u32> {
+    let mut g = ColorGet2 { h: header(GET_ADVANCED_COLOR_INFO_2, size_of::<ColorGet2>(), p, true), value: 0, encoding: 0, bits: 0, mode: 0 };
+    (unsafe { DisplayConfigGetDeviceInfo(&mut g.h) } == 0).then_some(g.value)
+}
+
 /// HDR of the selected display: None = it cannot do HDR (or advanced color is forced off), else on or off.
 pub fn hdr() -> Option<bool> {
     let p = selected_path()?;
+    if let Some(value) = color_flags_2(&p) {
+        return hdr_state_2(value);
+    }
     let mut g = ColorGet { h: header(DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO, size_of::<ColorGet>(), &p, true), value: 0, encoding: 0, bits: 0 };
     if unsafe { DisplayConfigGetDeviceInfo(&mut g.h) } != 0 {
         return None;
@@ -229,9 +253,15 @@ pub(super) fn hdr_state(value: u32) -> Option<bool> {
     (value & 1 != 0 && value & 8 == 0).then_some(value & 2 != 0)
 }
 
+pub(super) fn hdr_state_2(value: u32) -> Option<bool> {
+    (value & 0x10 != 0 && value & 8 == 0).then_some(value & 0x20 != 0)
+}
+
+/// Switches HDR only: where Windows has the newer call, automatic colour management stays as it is.
 pub fn set_hdr(on: bool) -> bool {
     let Some(p) = selected_path() else { return false };
-    let s = ColorSet { h: header(DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE, size_of::<ColorSet>(), &p, true), enable: on as u32 };
+    let ty = if color_flags_2(&p).is_some() { SET_HDR_STATE } else { DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE };
+    let s = ColorSet { h: header(ty, size_of::<ColorSet>(), &p, true), enable: on as u32 };
     unsafe { DisplayConfigSetDeviceInfo(&s.h) == 0 }
 }
 
