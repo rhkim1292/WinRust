@@ -106,7 +106,7 @@ fn scoop_roots(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Vec<PathBuf>
 /// `sub` (`app\current\program.exe`) in the first Scoop folder that has it.
 fn scoop_exe(roots: &[PathBuf], sub: &str) -> Option<PathBuf> { roots.iter().map(|r| r.join("apps").join(sub)).find(|p| p.is_file()) }
 
-pub(crate) fn term_label() -> &'static str { t!("Открыть в Терминале", "Open in Terminal", ja: "ターミナルで開く", pt: "Abrir no Terminal", zh: "在终端中打开", es: "Abrir en Terminal", de: "In Terminal öffnen", fr: "Ouvrir dans le terminal", tr: "Terminal'de aç", tw: "在終端機中開啟", uk: "Відкрити в Терміналі") }
+pub(crate) fn term_label() -> &'static str { t!("Открыть в Windows Terminal", "Open in Windows Terminal", ja: "Windows Terminal で開く", pt: "Abrir no Windows Terminal", zh: "在 Windows Terminal 中打开", es: "Abrir en Windows Terminal", de: "In Windows Terminal öffnen", fr: "Ouvrir dans Windows Terminal", tr: "Windows Terminal'de aç", tw: "在 Windows Terminal 中開啟", uk: "Відкрити у Windows Terminal") }
 
 pub(crate) fn code_label() -> &'static str { t!("Открыть в VS Code", "Open in VS Code", ja: "VS Code で開く", pt: "Abrir no VS Code", zh: "在 VS Code 中打开", es: "Abrir en VS Code", de: "In VS Code öffnen", fr: "Ouvrir dans VS Code", tr: "VS Code'da aç", tw: "在 VS Code 中開啟", uk: "Відкрити у VS Code") }
 

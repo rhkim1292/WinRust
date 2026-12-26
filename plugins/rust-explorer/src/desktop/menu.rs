@@ -46,13 +46,16 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>, switches: bool) {
     // Explorer's "Paste shortcut": a .lnk to each copied file or folder, right under Paste
     if sh::can_paste_link() && !in_zip() { menu::item(m, 48, "\u{E71B}", paste_shortcut_label(), false); }
     if console_dir(&cur_dir()) {
-        let term = CreatePopupMenu();
-        menu::item(term, 17, "\u{E756}", t!("Открыть командную строку здесь", "Open cmd here", ja: "ここでコマンド プロンプトを開く", pt: "Abrir cmd aqui", zh: "在此处打开命令提示符", es: "Abrir cmd aquí", de: "Eingabeaufforderung hier öffnen", fr: "Ouvrir l’invite de commandes ici", tr: "cmd'yi burada aç", tw: "在此處開啟命令提示字元", uk: "Відкрити командний рядок тут"), false);
-        menu::item(term, 33, "\u{E7EF}", cmd_admin_label(), false);
-        menu::item(term, 34, "\u{E7EF}", ps_admin_label(), false);
-        if wt().is_some() { menu::item(term, 18, "\u{E756}", term_label(), false); }
-        if code().is_some() { menu::item(term, 19, "\u{E943}", code_label(), false); }
-        menu::submenu(m, "\u{E756}", t!("Терминал", "Terminal", ja: "ターミナル", pt: "Terminal", zh: "在终端中打开", es: "Terminal", de: "Terminal", fr: "Terminal", tr: "Terminal", tw: "在終端機中開啟", uk: "Термінал"), term);
+        // a right click in a folder window offers Windows Terminal alone: the other consoles are in the folder menu button
+        if switches || desk() || wt().is_none() {
+            let term = CreatePopupMenu();
+            menu::item(term, 17, "\u{E756}", t!("Открыть командную строку здесь", "Open cmd here", ja: "ここでコマンド プロンプトを開く", pt: "Abrir cmd aqui", zh: "在此处打开命令提示符", es: "Abrir cmd aquí", de: "Eingabeaufforderung hier öffnen", fr: "Ouvrir l’invite de commandes ici", tr: "cmd'yi burada aç", tw: "在此處開啟命令提示字元", uk: "Відкрити командний рядок тут"), false);
+            menu::item(term, 33, "\u{E7EF}", cmd_admin_label(), false);
+            menu::item(term, 34, "\u{E7EF}", ps_admin_label(), false);
+            if wt().is_some() { menu::item(term, 18, "\u{E756}", term_label(), false); }
+            menu::submenu(m, "\u{E756}", t!("Терминал", "Terminal", ja: "ターミナル", pt: "Terminal", zh: "在终端中打开", es: "Terminal", de: "Terminal", fr: "Terminal", tr: "Terminal", tw: "在終端機中開啟", uk: "Термінал"), term);
+        } else { menu::item(m, 18, "\u{E756}", term_label(), false); }
+        if code().is_some() { menu::item(m, 19, "\u{E943}", code_label(), false); }
     }
     menu::sep(m);
     if !desk() {
