@@ -1,6 +1,6 @@
 // Alt+Space opens a search card; results come from the `rs --serve` services (one pipe per drive).
 // Type to search, Up/Down (or mouse) to pick, Enter to open, Ctrl+Enter to show in Explorer,
-// Ctrl+Shift+C to copy the path, Esc to close.
+// Ctrl+Shift+Enter to run as administrator, Ctrl+Shift+C to copy the path, Esc to close.
 // `rs-launcher --autostart` registers it to start at logon.
 //
 // Everything is drawn by hand into one back buffer (GDI+ for the anti-aliased shapes, GDI for ClearType

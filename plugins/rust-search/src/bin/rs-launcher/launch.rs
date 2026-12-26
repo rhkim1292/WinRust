@@ -1,29 +1,77 @@
 use crate::*;
 
-pub(crate) unsafe fn open(h: HWND, reveal: bool) {
+/// What Enter does with the selected row, by the keys held with it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Enter {
+    Open,
+    Reveal, // Ctrl: show it in its folder
+    Admin,  // Ctrl+Shift: run it as administrator
+}
+
+impl Enter {
+    pub(crate) fn with(ctrl: bool, shift: bool) -> Self {
+        match (ctrl, shift) {
+            (true, true) => Self::Admin,
+            (true, false) => Self::Reveal,
+            _ => Self::Open,
+        }
+    }
+}
+
+pub(crate) unsafe fn open(h: HWND, how: Enter) {
     if st(|s| s.run) {
         let Some(line) = st(|s| s.results.get(s.sel).cloned()) else { return };
-        return run_selected(h, &line, reveal && GetKeyState(VK_SHIFT as i32) < 0); // Ctrl+Shift+Enter
+        return run_selected(h, &line, how == Enter::Admin);
     }
     let Some(p) = st(|s| if s.rename.is_some() { None } else { s.results.get(s.sel).cloned() }) else { return };
     AllowSetForegroundWindow(u32::MAX); // while we are still in front: what opens may come to the front (#272)
     hide(h);
     if let Some((.., act)) = quick::split(&p) {
+        if how == Enter::Admin && let Some((file, args)) = admin_command(act) {
+            start_cmd(file, args, true, None);
+            return;
+        }
         return quick_act(h, act);
     }
+    let admin = how == Enter::Admin && can_elevate(&p);
+    let reveal = how != Enter::Open && !admin; // a document or a folder has nothing to elevate: Shift changes nothing there
     if !reveal && let Some(name) = winrust_common::apps::usage_name(&p, winrust_common::apps::name_of) {
         // an app started from here counts like one started from Start: both rank by it
         std::thread::spawn(move || winrust_common::usage::bump(&name));
     }
-    if winrust_common::apps::id_of(&p).is_some() {
-        return open_path(p); // no file: nothing to show in a folder, nothing for the recent files
+    let app = winrust_common::apps::id_of(&p).is_some(); // no file: nothing to show in a folder, nothing for the recent files
+    if !app {
+        recent::remember(&p); // history of opened files, shown while the search box is empty
     }
-    recent::remember(&p); // history of opened files, shown while the search box is empty
-    if reveal {
+    if admin {
+        open_admin(p);
+    } else if reveal && !app {
         winrust_common::reveal(&p);
     } else {
         open_path(p);
     }
+}
+
+/// The command of an instant row (a Windows tool, a `.txt` mod) that can run as administrator. None: the calculator, a
+/// script mod, a settings page.
+fn admin_command(act: &str) -> Option<(String, String)> {
+    Some(command_parts(act.strip_prefix("run:")?)).filter(|(file, _)| run::can_admin(file))
+}
+
+/// Whether a search result is a program (an installed app, an exe, a shortcut), not a document or a folder ("github.com").
+fn can_elevate(row: &str) -> bool {
+    winrust_common::apps::id_of(row).is_some() || (run::can_admin(row) && !std::path::Path::new(row).is_dir())
+}
+
+/// Starts a search result as administrator. When it does not start the user is told, it never starts without the rights.
+fn open_admin(row: String) {
+    std::thread::spawn(move || {
+        let file = winrust_common::apps::id_of(&row).and_then(winrust_common::apps::program_path).unwrap_or_else(|| row.clone());
+        if let Err(error) = unsafe { shell_start(&file, true) } && error != ERROR_CANCELLED {
+            let name = winrust_common::apps::name_of(&row).unwrap_or(file);
+            note(&format!("{name}\n{}", std::io::Error::from_raw_os_error(error as i32)), MB_ICONERROR);
+        }
+    });
 }
 
 /// Opens a search result. Without Explorer as the shell its folder verb hung for 30 s and ended in "class not registered"
@@ -63,7 +111,6 @@ impl Drop for ComStaGuard {
 }
 
 pub(crate) fn launch_row(mut p: String) -> bool {
-    use windows_sys::Win32::UI::Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
     if let Some(id) = winrust_common::apps::id_of(&p) {
         if winrust_common::apps::activate(id) { return true; }
         p = winrust_common::apps::program_path(id).unwrap_or(p);
@@ -74,15 +121,25 @@ pub(crate) fn launch_row(mut p: String) -> bool {
         {
             return true;
         }
-        let _com = ComStaGuard::enter();
-        let file = wide(&p);
-        let mut ei: SHELLEXECUTEINFOW = zeroed();
-        ei.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
-        ei.fMask = SEE_MASK_NOASYNC; // this thread ends right after
-        ei.lpFile = file.as_ptr();
-        ei.nShow = SW_SHOWNORMAL;
-        ShellExecuteExW(&mut ei) != 0
+        shell_start(&p, false).is_ok()
     }
+}
+
+/// Hands `file` to the shell from a worker thread. The error is the one Windows gives; as administrator the shell shows none itself.
+unsafe fn shell_start(file: &str, admin: bool) -> Result<(), u32> {
+    use windows_sys::Win32::UI::Shell::{SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
+    let _com = ComStaGuard::enter();
+    let (file, verb) = (wide(file), wide("runas"));
+    let mut ei: SHELLEXECUTEINFOW = zeroed();
+    ei.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
+    ei.fMask = SEE_MASK_NOASYNC; // this thread ends right after
+    if admin {
+        ei.fMask |= SEE_MASK_FLAG_NO_UI;
+        ei.lpVerb = verb.as_ptr();
+    }
+    ei.lpFile = file.as_ptr();
+    ei.nShow = SW_SHOWNORMAL;
+    if ShellExecuteExW(&mut ei) != 0 { Ok(()) } else { Err(GetLastError()) }
 }
 
 /// Run mode: starts the selected row (the typed text unless another row was picked), from the user's folder
@@ -160,6 +217,35 @@ pub(crate) fn not_found(file: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ctrl_shows_in_folder_and_ctrl_shift_runs_as_administrator() {
+        assert_eq!([(false, false), (false, true), (true, false), (true, true)].map(|(ctrl, shift)| Enter::with(ctrl, shift)), [Enter::Open, Enter::Open, Enter::Reveal, Enter::Admin]);
+    }
+
+    #[test]
+    fn only_programs_are_elevated() {
+        for row in [r"C:\Tools\app.exe", r"C:\Tools\setup.CMD", r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\App.lnk", r"shell:AppsFolder\Family!App"] {
+            assert!(can_elevate(row), "{row}");
+        }
+        let folder = std::env::temp_dir().join(format!("rs-admin-{}.com", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let named_like_a_program = can_elevate(&folder.to_string_lossy());
+        std::fs::remove_dir(&folder).unwrap();
+        assert!(!named_like_a_program);
+        for row in [r"C:\notes.txt", r"C:\Users"] {
+            assert!(!can_elevate(row), "{row}");
+        }
+    }
+
+    #[test]
+    fn instant_rows_that_start_a_program_are_elevated() {
+        assert_eq!(admin_command("run:regedit"), Some(("regedit".into(), String::new())));
+        assert_eq!(admin_command("run:cmd /k ver"), Some(("cmd".into(), "/k ver".into())));
+        for act in ["copy:4", "kill:10", "store", "run:rhai:0:c1", "run:ms-settings:display", "run:https://example.com/a.exe"] {
+            assert_eq!(admin_command(act), None, "{act}");
+        }
+    }
 
     #[test]
     fn com_sta_guard_uninit_decision_matches_hresult() {

@@ -145,7 +145,7 @@ pub(crate) unsafe fn run_menu(h: HWND, i: usize) {
         return run_selected(h, &p, item == 1);
     }
     match item {
-        0 => open(h, false),
+        0 => open(h, Enter::Open),
         1 => {
             hide(h);
             if quick::split(&p).is_none() {
@@ -153,7 +153,7 @@ pub(crate) unsafe fn run_menu(h: HWND, i: usize) {
             }
             ShellExecuteW(null_mut(), wide("runas").as_ptr(), wide(&p).as_ptr(), null(), null(), SW_SHOWNORMAL);
         }
-        2 => open(h, true),
+        2 => open(h, Enter::Reveal),
         3 => set_clip(&format!("\"{p}\"")), // quoted, as Explorer writes it (#847)
         4 => start_toggle(&p),
         5 => match winrust_common::search::toggle_pin(&p) {
