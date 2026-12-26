@@ -336,10 +336,10 @@ pub(crate) unsafe fn paint_for(dc: HDC, x0: i32, top: i32, bot: i32, glass: bool
             let slot = (pb - pt) / s.lines().count() as i32;
             for (k, l) in s.lines().enumerate() {
                 let lt = pt + k as i32 * slot;
-                text(dc, l, RECT { top: lt, bottom: lt + slot, ..r }, pal().text, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                text(dc, l, RECT { top: lt, bottom: lt + slot, ..r }, bar_ink(), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             }
         } else {
-            text(dc, s, r, pal().text, DT_CENTER);
+            text(dc, s, r, bar_ink(), DT_CENTER);
         }
         x = r.right + sc(GAP);
     }

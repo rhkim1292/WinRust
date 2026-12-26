@@ -255,7 +255,7 @@ pub(crate) struct Theme {
     pub(crate) fg: u32,
     pub(crate) dim: u32,
     pub(crate) off: u32,
-    pub(crate) square: bool,
+    pub(crate) square: bool, pub(crate) mono: bool, // mono: the accent alone colours the icons
     pub(crate) glass: bool, // translucent cards over the aurora, see glass.rs
     pub(crate) light: bool,
 }

@@ -146,36 +146,36 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
     }
     glow(dc, PLUS, l.plus, pal().bg, pal().hover, sc(6), hot == PLUS);
     SelectObject(dc, f_small);
-    text(dc, "\u{E710}", l.plus, pal().dim, DT_CENTER);
+    text(dc, "\u{E710}", l.plus, glyph_ink(), DT_CENTER);
 
     // toolbar buttons
     SelectObject(dc, f_glyph);
     for (k, r, g, enabled) in [(BACK, l.back, "\u{E72B}", can_back), (FWD, l.fwd, "\u{E72A}", can_fwd), (UP, l.up, "\u{E74A}", true), (RELOAD, l.reload, "\u{E72C}", true), (SEARCH, l.search, "\u{E721}", true), (VIEW, l.view, if thumbs { "\u{E80A}" } else { "\u{E8FD}" }, true), (MORE, l.more, "\u{E712}", true)] {
         if enabled { glow(dc, k, r, pal().bg, pal().hover, sc(8), hot == k); }
-        text(dc, g, r, if enabled { pal().text } else { off() }, DT_CENTER);
+        text(dc, g, r, if enabled { bar_ink() } else { off() }, DT_CENTER);
     }
     // the details pane toggle: lit while the pane is shown
     let side_on = crate::details::enabled();
     let side_base = if side_on { mix(pal().bg, pal().accent, 0.16) } else { pal().bg };
     if side_on { fill(dc, l.side, side_base, sc(8)); }
     glow(dc, SIDE, l.side, side_base, pal().hover, sc(8), hot == SIDE);
-    text(dc, "\u{E946}", l.side, if side_on { pal().accent } else { pal().text }, DT_CENTER);
+    text(dc, "\u{E946}", l.side, if side_on { pal().accent } else { bar_ink() }, DT_CENTER);
 
     // New button with its drop-down chevron
     if l.new.right > l.new.left {
         glow(dc, NEW, l.new, pal().bg, pal().hover, sc(8), hot == NEW);
         SelectObject(dc, f_glyph);
-        text(dc, "\u{E710}", rc(l.new.left + sc(10), l.new.top, l.new.left + sc(26), l.new.bottom), pal().text, DT_CENTER);
+        text(dc, "\u{E710}", rc(l.new.left + sc(10), l.new.top, l.new.left + sc(26), l.new.bottom), bar_ink(), DT_CENTER);
         SelectObject(dc, f_txt);
         text(dc, new_label(), rc(l.new.left + sc(30), l.new.top, l.new.right - sc(20), l.new.bottom), pal().text, DT_LEFT);
         SelectObject(dc, f_small);
-        text(dc, "\u{E70D}", rc(l.new.right - sc(20), l.new.top, l.new.right - sc(6), l.new.bottom), pal().dim, DT_CENTER);
+        text(dc, "\u{E70D}", rc(l.new.right - sc(20), l.new.top, l.new.right - sc(6), l.new.bottom), glyph_ink(), DT_CENTER);
         SelectObject(dc, f_glyph);
     }
 
     for (i, r) in l.cmds.iter().enumerate() {
         glow(dc, CMD + i as i32, *r, pal().bg, pal().hover, sc(8), hot == CMD + i as i32);
-        text(dc, CMD_GLYPHS[i], *r, pal().text, DT_CENTER);
+        text(dc, CMD_GLYPHS[i], *r, bar_ink(), DT_CENTER);
     }
 
     // address pill: accent outline while it is being edited
@@ -185,7 +185,7 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
     fill(dc, rc(l.pill.left + 1, l.pill.top + 1, l.pill.right - 1, l.pill.bottom - 1), pill(), sc(17));
     SelectObject(dc, f_glyph);
     let searching = SEARCHING.with_borrow(|s| s.clone());
-    text(dc, if recent() && !asking() { "\u{E823}" } else if searching.is_some() || asking() { "\u{E721}" } else { "\u{E838}" }, rc(l.pill.left + sc(10), l.pill.top, l.pill.left + sc(38), l.pill.bottom), mix(pal().dim, pal().accent, f), DT_CENTER);
+    text(dc, if recent() && !asking() { "\u{E823}" } else if searching.is_some() || asking() { "\u{E721}" } else { "\u{E838}" }, rc(l.pill.left + sc(10), l.pill.top, l.pill.left + sc(38), l.pill.bottom), mix(glyph_ink(), pal().accent, f), DT_CENTER);
     let sr = if let Some((chip_label, chip_w)) = scope_chip_metrics(hwnd, &dir) {
         let sr = rc((l.pill.right - sc(6) - chip_w).max(l.pill.left + sc(44)), l.pill.top + sc(5), l.pill.right - sc(6), l.pill.bottom - sc(5));
         SCOPE_RECT.set(sr);

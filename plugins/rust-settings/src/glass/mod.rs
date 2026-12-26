@@ -14,9 +14,9 @@ pub(super) fn argb(color: u32, a: f32) -> u32 {
     ((a.clamp(0.0, 1.0) * 255.0) as u32) << 24 | (color & 255) << 16 | (color & 0xFF00) | (color >> 16 & 255)
 }
 
-/// Whether the style in use gets the aurora: White road, Ruby, Terminal and Windows 98 keep a background of their own.
+/// Whether the style in use gets the aurora: White road, Ruby, Terminal, Windows 98 and YASB Pink keep a background of their own.
 pub(super) fn aurora_style() -> bool {
-    !matches!(style::style(), Style::Road | Style::Ruby | Style::Terminal | Style::Win98)
+    !matches!(style::style(), Style::Road | Style::Ruby | Style::Terminal | Style::Win98 | Style::YasbPink)
 }
 
 /// Runs `f` on an anti-aliased GDI+ canvas for `dc`, always releasing it afterwards. When `dc` draws into a `dib`, GDI+
@@ -149,14 +149,15 @@ pub(super) unsafe fn field(g: *mut GpGraphics, r: RECT, t: &Theme, d: i32, lit: 
 /// The chosen thing (a page in the sidebar, a segment, a status that is fine): a tinted film with a glowing edge.
 pub(super) unsafe fn chosen(g: *mut GpGraphics, r: RECT, t: &Theme, d: i32) {
     let glow = if t.light { t.accent } else { mix(t.accent, WHITE, 0.35) };
+    let k = if style::style().tinted() { 0.35 } else { 1.0 }; // a full film of the pale accent would wash out the texts on it
     unsafe {
         if !t.square {
             // the edge glows outwards
-            for (k, a) in [(3, 0.05), (2, 0.08), (1, 0.12)] {
-                fill_rounded_on(g, RECT { left: r.left - k, top: r.top - k, right: r.right + k, bottom: r.bottom + k }, glow, a, d + 2 * k);
+            for (n, a) in [(3, 0.05), (2, 0.08), (1, 0.12)] {
+                fill_rounded_on(g, RECT { left: r.left - n, top: r.top - n, right: r.right + n, bottom: r.bottom + n }, glow, a * k, d + 2 * n);
             }
         }
-        gradient(g, r, argb(mix(t.accent, WHITE, 0.5), 0.26), argb(t.accent, 0.20), d, false);
+        gradient(g, r, argb(mix(t.accent, WHITE, 0.5), 0.26 * k), argb(t.accent, 0.20 * k), d, false);
         outline(g, r, glow, 0.85, 1.3, d);
     }
 }
@@ -193,14 +194,14 @@ pub(super) unsafe fn switch(g: *mut GpGraphics, right: i32, cy: i32, at: Option<
         let end = if warm { rgb(255, 205, 140) } else { blue(t).1 };
         gradient(g, r, argb(t.accent, at), argb(mix(t.accent, end, if warm { 0.75 } else { 0.35 }), at), rd(h), true);
         let x = r.left + p(2) + ((w - h) as f32 * at) as i32;
-        let knob = if warm { mix(WHITE, rgb(255, 232, 196), at) } else { WHITE };
+        let knob = if warm { mix(WHITE, rgb(255, 232, 196), at) } else { mix(WHITE, on_accent(t), at) };
         fill_rounded_on(g, RECT { left: x, top: r.top + p(2), right: x + h - p(4), bottom: r.bottom - p(2) }, knob, 1.0, rd(h - p(4)));
     }
 }
 
-/// The colours of the sound's sliders: indigo to lilac, the style's own accent on the square ones.
+/// The colours of the sound's sliders: indigo to lilac, the style's own accent where it alone colours the icons.
 pub(super) fn sound(t: &Theme) -> (u32, u32) {
-    if t.square { blue(t) } else { (rgb(112, 112, 242), rgb(196, 170, 255)) }
+    if t.mono { blue(t) } else { (rgb(112, 112, 242), rgb(196, 170, 255)) }
 }
 
 /// The colours of the screen's slider and of a switch that is on.

@@ -138,6 +138,12 @@ mod tests {
         assert_eq!(super::bar_strips(Side::Top, Style::Tiling, false, top, 1080), (34, 0));
         assert_eq!(super::bar_strips(Side::Bottom, Style::Tiling, false, bottom, 1080), (0, 34));
         assert_eq!(super::bar_strips(Side::Top, Style::Normal, true, top, 1080), (0, 0));
+        // a bar that floats over the bottom edge keeps no space there, on another edge it does; Oxid's does by itself
+        for s in [Style::Dock, Style::YasbPink] {
+            assert_eq!(super::bar_strips(Side::Bottom, s, false, bottom, 1080), (0, 0));
+            assert_eq!(super::bar_strips(Side::Top, s, false, top, 1080), (34, 0));
+        }
+        assert_eq!(super::bar_strips(Side::Bottom, Style::Mac, false, bottom, 1080), (0, 34));
 
         // Side bar strips (visible, mid-slide, fullscreen-slid-off, autohide, and secondary monitors).
         let left = super::RECT { left: 0, top: 0, right: 90, bottom: 2160 };

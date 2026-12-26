@@ -18,7 +18,7 @@ use std::{
 #[macro_use]
 extern crate winrust_common;
 use winrust_common as i18n;
-use winrust_common::style::{Style, accent_label, card, on_accent, pal, rgb, style, ui_face};
+use winrust_common::style::{Style, accent_label, bar_ink, card, glyph_ink, on_accent, pal, rgb, style, ui_face};
 mod app_icon; // the app-icon size rule, pure so it can be tested on any host
 mod clip;
 mod rec; // screen recording into an MP4 file

@@ -169,7 +169,7 @@ pub(crate) unsafe fn paint_home(mem: HDC, a: &App, t: &Theme, cw: i32, ch: i32, 
         let hot = a.hover == Some(i);
         let bt = r.top + (r.bottom - r.top - badge_sz) / 2;
         let badge = RECT { left: r.left + p(16), top: bt, right: r.left + p(16) + badge_sz, bottom: bt + badge_sz };
-        let tint = if t.square { t.accent } else if t.light { color } else { mix(color, rgb(255, 255, 255), 0.15) };
+        let (tint, on) = if t.mono { (t.accent, on_accent(t)) } else { (if t.light { color } else { mix(color, rgb(255, 255, 255), 0.15) }, rgb(255, 255, 255)) };
         let tx = badge.right + p(14);
         let right_edge = r.right - p(30);
         let pill = (v == TopbarView::Island).then(|| {
@@ -182,11 +182,11 @@ pub(crate) unsafe fn paint_home(mem: HDC, a: &App, t: &Theme, cw: i32, ch: i32, 
             glass::with_canvas(mem, |g| {
                 glass::card(g, r, t, rd(28));
                 if hot { glass::chosen(g, r, t, rd(28)); }
-                glass::fill_rounded_on(g, badge, tint, if t.square { 1.0 } else { 0.85 }, rd(18));
+                glass::fill_rounded_on(g, badge, tint, if t.mono { 1.0 } else { 0.85 }, rd(18));
                 if v == TopbarView::Island {
                     let (cx, cy) = ((badge.left + badge.right) / 2, (badge.top + badge.bottom) / 2);
                     let cap = RECT { left: cx - p(11), top: cy - p(4), right: cx + p(11), bottom: cy + p(5) };
-                    glass::fill_rounded_on(g, cap, rgb(255, 255, 255), 1.0, rd(9));
+                    glass::fill_rounded_on(g, cap, on, 1.0, rd(9));
                     let lens = RECT { left: cx + p(4), top: cy - p(2), right: cx + p(8), bottom: cy + p(2) };
                     glass::fill_rounded_on(g, lens, tint, 0.9, rd(4));
                 }
@@ -196,7 +196,7 @@ pub(crate) unsafe fn paint_home(mem: HDC, a: &App, t: &Theme, cw: i32, ch: i32, 
                 }
             });
             if !glyph.is_empty() {
-                ink.icon(19.0, glyph, badge, rgb(255, 255, 255), DT_CENTER);
+                ink.icon(19.0, glyph, badge, on, DT_CENTER);
             }
             if let Some((on, label, pr)) = &pill {
                 ink.body(12.0, label, *pr, if *on { crate::sidebar::good(t) } else { t.dim }, DT_CENTER);

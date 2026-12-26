@@ -104,7 +104,7 @@ pub(super) unsafe fn paint(hwnd: HWND) {
                 let ix = x + pl;
                 task_icon(dc, ic, ix, mid - isz / 2 - sc(1), isz, att, &b.wins);
                 let min = b.wins.iter().all(|&w| IsIconic(w) != 0);
-                let tc = if act || att { pal().text } else if min { mix(pal().dim, pal().text, 0.3) } else { mix(pal().text, pal().dim, 0.15) };
+                let tc = if act || att { bar_ink() } else if min { mix(pal().dim, bar_ink(), 0.3) } else { mix(bar_ink(), pal().dim, 0.15) };
                 text(dc, &b.title, RECT { left: ix + isz + gl, top, right: x + bw - pl, bottom: bot - sc(2) }, tc, DT_LEFT);
                 let pw = if act { sc(24) } else { sc(8) };
                 let col = if act || att { pal().accent } else if min { mix(pal().dim, pal().bg, 0.45) } else { pal().dim };
@@ -128,7 +128,7 @@ pub(super) unsafe fn paint(hwnd: HWND) {
         if hot == CHEV {
             fill(dc, cell(0), tray::hover::color(), sc(8));
         }
-        text(dc, if at_top() { "⌄" } else { "⌃" }, cell(0), pal().dim, DT_CENTER);
+        text(dc, if at_top() { "⌄" } else { "⌃" }, cell(0), glyph_ink(), DT_CENTER);
         let size = sc(crate::tray::tray_px());
         TAPPS.with_borrow(|t| {
             for (k, &i) in kept.iter().enumerate() {
@@ -150,9 +150,9 @@ pub(super) unsafe fn paint(hwnd: HWND) {
         }
         let (tm, dt) = clock_texts();
         SelectObject(dc, f_bold);
-        text(dc, &tm, RECT { bottom: if dt.is_empty() { cb.bottom } else { mid + sc(1) }, ..cb }, pal().text, DT_CENTER);
+        text(dc, &tm, RECT { bottom: if dt.is_empty() { cb.bottom } else { mid + sc(1) }, ..cb }, bar_ink(), DT_CENTER);
         SelectObject(dc, f_small);
-        text(dc, &dt, RECT { top: mid - sc(1), ..cb }, mix(pal().dim, pal().text, 0.35), DT_CENTER);
+        text(dc, &dt, RECT { top: mid - sc(1), ..cb }, mix(pal().dim, bar_ink(), 0.35), DT_CENTER);
     }
 
     if side.widgets_w > 0 {

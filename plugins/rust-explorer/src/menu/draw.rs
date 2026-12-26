@@ -164,7 +164,7 @@ unsafe fn paint(dc: HDC, di: &DRAWITEMSTRUCT, e: &Entry) {
     let icon = RECT { left: r.left + sc(12), right: r.left + sc(36), ..r };
     let bitmap = e.icon.as_ref().map_or(e.bitmap, super::assets::Icon::bitmap);
     if !bitmap.is_null() { bitmap_icon(dc, bitmap, icon); }
-    else { text(dc, e.glyph, icon, if e.off { ink } else { pal().dim }, DT_CENTER); }
+    else { text(dc, e.glyph, icon, if e.off { ink } else { winrust_common::style::glyph_ink() }, DT_CENTER); }
     let right = RECT { left: r.right - sc(32), right: r.right - sc(8), ..r };
     let checked = e.checked || di.itemState & ODS_CHECKED != 0;
     let checkmark = e.checkmarks[checked as usize];

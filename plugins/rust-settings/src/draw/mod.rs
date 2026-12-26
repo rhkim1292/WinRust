@@ -16,14 +16,19 @@ pub(super) fn theme() -> Theme {
     if !glass {
         let up = |t: f32| mix(p.bg, p.text, t);
         let card = st::card();
-        return Theme { bg: p.bg, card, sep: up(0.1), hover: mix(card, p.text, 0.045), accent: p.accent, fg: p.text, dim: p.dim, off: up(0.2), square: s.square(), glass, light };
+        return Theme { bg: p.bg, card, sep: up(0.1), hover: mix(card, p.text, 0.045), accent: p.accent, fg: p.text, dim: p.dim, off: up(0.2), square: s.square(), mono: s.square() || s.tinted(), glass, light };
     }
     // the slate of the glass, unless the user picked a background; the solid colours stand in where nothing shines through
     let own = st::custom_colors().is_some_and(|c| c[0] != u32::MAX);
     let bg = if own { p.bg } else if light { rgb(220, 228, 242) } else { rgb(34, 40, 58) };
     let card = mix(bg, white, if light { 0.72 } else { 0.10 });
     let accent = if light { p.accent } else { mix(p.accent, white, 0.42) };
-    Theme { bg, card, sep: mix(card, p.text, 0.14), hover: mix(card, p.text, 0.08), accent, fg: p.text, dim: mix(bg, p.text, 0.66), off: mix(card, p.text, 0.22), square: s.square(), glass, light }
+    Theme { bg, card, sep: mix(card, p.text, 0.14), hover: mix(card, p.text, 0.08), accent, fg: p.text, dim: mix(bg, p.text, 0.66), off: mix(card, p.text, 0.22), square: s.square(), mono: s.square() || s.tinted(), glass, light }
+}
+
+/// Words and symbols on a fill of the accent: the glass brightens it itself and keeps them white.
+pub(super) fn on_accent(t: &Theme) -> u32 {
+    if t.glass { rgb(255, 255, 255) } else { winrust_common::style::accent_label() }
 }
 
 /// Fills `r`; `d` is the corner diameter (0 = square corners). Rounded shapes go through GDI+ for smooth edges;

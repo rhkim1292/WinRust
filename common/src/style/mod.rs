@@ -44,7 +44,7 @@ pub use glass::{
 pub use menus::{high_contrast, menus};
 pub use own::{OwnStyle, set_own_style};
 pub use palette::{
-    BAD, COLOR_NAMES, GOOD, MAC_LIGHT, PALS, Pal, WARN, accent_label, card, custom_colors, luminance, mix, on_accent, pal,
+    BAD, COLOR_NAMES, GOOD, MAC_LIGHT, PALS, Pal, WARN, accent_label, bar_ink, card, custom_colors, glyph_ink, luminance, mix, on_accent, pal,
     reset_custom, rgb, set_custom_color, try_reset_custom, try_set_custom_color,
 };
 pub use storage::{SHARED_FILES, data_dir, data_file, is_writable, write_atomic_bytes};
@@ -77,9 +77,10 @@ pub enum Style {
     Mac,      // Oxid: a Liquid Glass dock hugging its icons, glass menus, Inter type
     Sakura,     // blush pink, light, with soft glows
     Lagoon,     // deep turquoise, dark, with soft glows
+    YasbPink,   // a yasb bar: dark grey, pastel pink words and symbols, a floating pill
 }
 
-pub const ALL: [Style; 13] = [Style::Normal, Style::Terminal, Style::Dock, Style::Tiling, Style::Road, Style::Ruby, Style::Win98, Style::Win7, Style::Win11Light, Style::Win11Dark, Style::Mac, Style::Sakura, Style::Lagoon];
+pub const ALL: [Style; 14] = [Style::Normal, Style::Terminal, Style::Dock, Style::Tiling, Style::Road, Style::Ruby, Style::Win98, Style::Win7, Style::Win11Light, Style::Win11Dark, Style::Mac, Style::Sakura, Style::Lagoon, Style::YasbPink];
 
 impl Style {
     pub fn name(self) -> &'static str {
@@ -92,6 +93,7 @@ impl Style {
             Style::Ruby => "ruby",
             Style::Sakura => "sakura",
             Style::Lagoon => "lagoon",
+            Style::YasbPink => "yasb-pink",
             Style::Win98 => "win98",
             Style::Win7 => "win7",
             Style::Win11Light => "win11-light",
@@ -115,6 +117,7 @@ impl Style {
             Style::Mac => "Oxid",
             Style::Sakura => crate::t!("Сакура", "Sakura", ja: "さくら", pt: "Sakura", zh: "樱花", es: "Sakura", tw: "櫻花", uk: "Сакура", fr: "Sakura", de: "Sakura", tr: "Sakura", ko: "벚꽃"),
             Style::Lagoon => crate::t!("Лагуна", "Lagoon", ja: "ラグーン", pt: "Lagoa", zh: "泻湖", es: "Laguna", tw: "潟湖", uk: "Лагуна", fr: "Lagon", de: "Lagune", tr: "Lagün", ko: "라군"),
+            Style::YasbPink => "YASB Pink",
         }
     }
     /// Unknown or empty text (no file yet, a hand edit) is the normal style.
@@ -147,6 +150,14 @@ impl Style {
             Style::Lagoon => Some([rgb(20, 214, 190), rgb(36, 132, 224), rgb(110, 232, 170)]),
             _ => None,
         }
+    }
+    /// The bar is a pill that floats over the bottom edge.
+    pub fn floats(self) -> bool {
+        matches!(self, Style::Dock | Style::Mac | Style::YasbPink)
+    }
+    /// The bar's words and every symbol take the accent colour.
+    pub fn tinted(self) -> bool {
+        self == Style::YasbPink
     }
     /// Dark text on a light background.
     pub fn light(self) -> bool {
@@ -285,6 +296,17 @@ mod tests {
         assert!(Style::Mac.beta());
         let index = ALL.iter().position(|&s| s == Style::Mac).unwrap();
         assert_eq!(PALS[index].accent, rgb(10, 132, 255));
+    }
+
+    #[test]
+    fn yasb_pink_is_a_dark_floating_style_with_dark_words_on_its_accent() {
+        assert_eq!(Style::parse("YASB-pink"), Style::YasbPink);
+        let s = Style::YasbPink;
+        assert!(s.floats() && s.tinted() && !s.light() && !s.beta() && !s.glass() && !square_with(s, Corners::Style));
+        assert!(ALL.iter().all(|&o| o == s || !o.tinted()));
+        let p = &PALS[ALL.iter().position(|&o| o == s).unwrap()];
+        assert_eq!((p.bg, p.accent), (rgb(0x24, 0x24, 0x24), rgb(0xFF, 0xC3, 0xDF)));
+        assert!(luminance(p.accent) > 0.45 && luminance(p.bg) < 0.05);
     }
 
     #[test]

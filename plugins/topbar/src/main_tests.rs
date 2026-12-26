@@ -10,7 +10,9 @@ mod floating_bar_tests {
     fn floating_bar_is_gated_by_autohide_and_bottom_edge() {
         assert!(super::floats(Style::Dock, Side::Bottom, false, false, false));
         assert!(super::floats(Style::Mac, Side::Bottom, false, false, false));
+        assert!(super::floats(Style::YasbPink, Side::Bottom, false, false, false));
         assert!(!super::floats(Style::Dock, Side::Top, true, true, false));
+        assert!(!super::floats(Style::YasbPink, Side::Top, false, false, false));
         assert!(!super::floats(Style::Normal, Side::Bottom, false, true, false));
         assert!(!super::floats(Style::Normal, Side::Bottom, true, false, false));
         assert!(super::floats(Style::Normal, Side::Bottom, true, true, false));
