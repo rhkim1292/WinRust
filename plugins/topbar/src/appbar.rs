@@ -30,6 +30,7 @@ struct Appbar {
 
 thread_local! {
     static BARS: RefCell<Vec<Appbar>> = const { RefCell::new(Vec::new()) }; // in the order they registered
+    static SETTLING: Cell<bool> = const { Cell::new(false) }; // TIMER runs: the work area follows when it ends
 }
 
 pub(crate) fn data(d: &[u8]) -> Option<Data> {
@@ -96,9 +97,18 @@ fn clear_of(bars: &[Appbar], m: [i32; 4], work: [i32; 4]) -> [i32; 4] {
 /// `work` on the monitor `m` without the strips other programs' bars hold there.
 pub(crate) fn clear(m: [i32; 4], work: [i32; 4]) -> [i32; 4] {
     BARS.with_borrow_mut(|bars| {
+        let known = bars.len();
         bars.retain(|b| unsafe { IsWindow(b.hwnd as HWND) } != 0); // closed or killed without ABM_REMOVE
+        if bars.len() != known {
+            reset_drift_gate(); // its strip comes back now, however often the work area was put right this minute
+        }
         clear_of(bars, m, work)
     })
+}
+
+/// True for the moment between a changed strip and `settled`: the work area is behind on purpose, not drifted.
+pub(crate) fn settling() -> bool {
+    SETTLING.get()
 }
 
 /// The current work area `now` as `workarea::drifted` compares it with what our bar leaves (`own`): `own` when only the
@@ -130,7 +140,7 @@ pub(crate) unsafe fn answer(msg: u32, d: Data) -> (bool, Option<[i32; 4]>) {
         })
     });
     if changed && !bar.is_null() {
-        SetTimer(bar, TIMER, SETTLE_MS, Some(settled));
+        SETTLING.set(SetTimer(bar, TIMER, SETTLE_MS, Some(settled)) != 0);
         // the others may take the room that came free, or have to make some
         for b in BARS.with_borrow(|b| b.clone()).iter().filter(|b| b.hwnd != d.hwnd && b.callback != 0) {
             PostMessageW(b.hwnd as HWND, b.callback, ABN_POSCHANGED as usize, 0);
@@ -150,6 +160,7 @@ pub(crate) unsafe fn forwarded(d: &[u8]) {
 
 unsafe extern "system" fn settled(bar: HWND, _: u32, id: usize, _: u32) {
     KillTimer(bar, id);
+    SETTLING.set(false);
     if work_area_drifted() {
         reset_drift_gate(); // a bar asked for this: not one of Explorer's corrections the gate counts
         fix_work_area_drift(bar);
@@ -243,5 +254,15 @@ mod tests {
         BARS.set(vec![Appbar { hwnd: 1, callback: 0, strip: Some((ABE_TOP, TOP)) }]); // its window is gone
         assert_eq!(clear(M, M), M);
         assert!(BARS.with_borrow(|b| b.is_empty()));
+    }
+
+    #[test]
+    fn a_vanished_bar_gives_its_strip_back_even_when_the_corrections_are_used_up() {
+        unsafe {
+            while may_fix_drift() {}
+            BARS.set(vec![Appbar { hwnd: 1, callback: 0, strip: Some((ABE_TOP, TOP)) }]);
+            assert_ne!(seen(M, M, [0, 57, 2560, 1440]), M);
+            assert!(may_fix_drift());
+        }
     }
 }
