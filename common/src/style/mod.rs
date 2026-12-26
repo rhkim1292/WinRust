@@ -44,7 +44,7 @@ pub use glass::{
 pub use menus::{high_contrast, menus};
 pub use own::{OwnStyle, set_own_style};
 pub use palette::{
-    BAD, COLOR_NAMES, GOOD, MAC_LIGHT, PALS, Pal, WARN, card, custom_colors, mix, on_accent, pal,
+    BAD, COLOR_NAMES, GOOD, MAC_LIGHT, PALS, Pal, WARN, accent_label, card, custom_colors, luminance, mix, on_accent, pal,
     reset_custom, rgb, set_custom_color, try_reset_custom, try_set_custom_color,
 };
 pub use storage::{SHARED_FILES, data_dir, data_file, is_writable, write_atomic_bytes};
@@ -299,6 +299,13 @@ mod tests {
         assert_eq!(PALS[9].bg, rgb(32, 32, 32));
         assert_eq!(PALS[8].accent, rgb(0, 103, 192));
         assert_eq!(PALS[9].accent, rgb(96, 205, 255));
+    }
+
+    #[test]
+    fn brightness_runs_from_black_to_white() {
+        assert_eq!(luminance(rgb(0, 0, 0)), 0.0);
+        assert!((luminance(rgb(255, 255, 255)) - 1.0).abs() < 0.001);
+        assert!(luminance(rgb(0, 255, 0)) > luminance(rgb(255, 0, 0)) && luminance(rgb(255, 0, 0)) > luminance(rgb(0, 0, 255)));
     }
 
     #[test]

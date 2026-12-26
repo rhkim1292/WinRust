@@ -170,6 +170,21 @@ pub fn on_accent() -> u32 {
     if style().light() || matches!(style(), Style::Ruby | Style::Mac) { rgb(255, 255, 255) } else { pal().bg }
 }
 
+/// The words on an accent button or badge that are white on most accents: dark once the accent itself is pale.
+pub fn accent_label() -> u32 {
+    let p = pal();
+    if luminance(p.accent) <= 0.45 { rgb(255, 255, 255) } else if style().light() { p.text } else { p.bg }
+}
+
+/// How bright a colour looks, 0 (black) to 1 (white): WCAG's relative luminance.
+pub fn luminance(c: u32) -> f32 {
+    let ch = |s: u32| {
+        let v = ((c >> s) & 255) as f32 / 255.0;
+        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * ch(0) + 0.7152 * ch(8) + 0.0722 * ch(16)
+}
+
 /// `a` moved toward `b` by `t` (0..1), per channel.
 pub fn mix(a: u32, b: u32, t: f32) -> u32 {
     let ch = |s: u32| {
