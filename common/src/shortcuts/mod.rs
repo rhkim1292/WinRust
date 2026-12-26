@@ -73,7 +73,7 @@ fn key_vk(k: &str) -> Option<u32> {
         return Some(0x60 + n);
     }
     if let Some(hex) = l.strip_prefix("0x") {
-        return u32::from_str_radix(hex, 16).ok().filter(|&v| (1..=0xFE).contains(&v) && !is_modifier_vk(v));
+        return u32::from_str_radix(hex, 16).ok().filter(|&v| (1..=0xFE).contains(&v) && !is_modifier_vk(v) && v != MASK_VK);
     }
     match l.as_str() {
         "bksp" => return Some(0x08),
@@ -94,6 +94,10 @@ fn vk_name(vk: u32) -> String {
         _ => KEYS.iter().find(|&&(_, v)| v == vk).map_or_else(|| format!("0x{vk:X}"), |&(n, _)| n.to_string()),
     }
 }
+
+/// The unassigned key topbar presses between Win down and up, so that Windows opens no Start of its own. As a shortcut it
+/// would fire on every Win press and on most Win+key ones, so it is never one.
+pub const MASK_VK: u32 = 0xE8;
 
 pub fn is_modifier_vk(vk: u32) -> bool {
     matches!(vk, 0x10 | 0x11 | 0x12 | 0xA0..=0xA5 | 0x5B | 0x5C)
@@ -203,6 +207,7 @@ mod tests {
         assert_eq!(sc(C, 0xE2).format(), "Ctrl+0xE2");
         assert_eq!(Shortcut::parse("Ctrl+0xE2", false), Some(sc(C, 0xE2)));
         assert_eq!(Shortcut::parse("0x10", false), None);
+        assert_eq!(Shortcut::parse("Win+0xE8", true), None, "topbar's own key");
         for a in ALL {
             let d = a.default();
             assert_eq!(Shortcut::parse(&d.format(), a.global()), Some(d), "{}", a.id());

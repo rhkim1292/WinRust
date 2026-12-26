@@ -128,7 +128,7 @@ pub(super) unsafe fn record_key(hwnd: HWND, act: Action, vk: u32) {
         a.rec_mods = m;
         m
     });
-    if sc::is_modifier_vk(vk) {
+    if sc::is_modifier_vk(vk) || vk == sc::MASK_VK { // Win tapped alone: topbar sends this key with its release
         InvalidateRect(hwnd, null(), 0);
         return;
     }
