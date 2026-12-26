@@ -92,7 +92,7 @@ The taskbar replacement. `main.rs` declares modules, Win+X tables, and `main`, w
 | `snip.rs` | which capture hotkey the bar takes for itself |
 | `start_pins/` | Start menu Pinned Start Apps and Pinned Groups: pure data model, persistence, and drop-zone math (tested on the host). |
 | `startup.rs` | process startup, CLI modes (`--restore`, `--shot`, `--clip`, `--preview`), and main message loop. |
-| `start_program.rs` | the program that Start and the Win key open instead of our Start (a setting). |
+| `start_program.rs` | the program that Start and the Win key open instead of our Start (a setting), and the switch that gives the Win key alone to rust-search. |
 | `status/` | volume, battery, network and other status readings |
 | `swipes.rs` | Windows' own three-finger swipe setting and the directions the bar takes over from Explorer; the backup file and how a run that was killed is recovered (pure, tested). |
 | `switcher.rs` | the Alt+Tab grid. |

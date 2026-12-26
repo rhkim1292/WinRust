@@ -1,5 +1,6 @@
 //! The program that the Start button and the Win key open instead of our Start (#1737), chosen in Bar settings and kept in
 //! `%APPDATA%\topbar-start-program.txt` as a command line: `"C:\Program Files\Open-Shell\StartMenu.exe" -toggle`.
+//! Also the switch that gives the Win key alone to rust-search (`Opt::WinSearch`).
 
 use super::*;
 
@@ -58,6 +59,26 @@ pub(crate) unsafe fn open_chosen() -> bool {
     })
 }
 
+/// Whether this WIN_START is for the search card: the Win key itself (wp 2), and not a press that closes our open Start.
+fn for_search(wp: usize, on: bool, start_open: bool) -> bool {
+    wp == 2 && on && !start_open
+}
+
+/// Opens rust-search's card for a Win press, or closes it when it is open. False when the switch is off or rust-search does
+/// not run: the caller goes on to Start, so that the key never does nothing.
+pub(crate) unsafe fn open_search(wp: usize) -> bool {
+    if !for_search(wp, opt(Opt::WinSearch) != 0, fly::is_open(fly::Kind::Start)) {
+        return false;
+    }
+    let card = run::launcher_hwnd();
+    if card.is_null() {
+        return false;
+    }
+    fly::close();
+    show_launcher(card, LAUNCHER_SEARCH);
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -70,6 +91,16 @@ mod tests {
         is("\u{FEFF}\"C:\\a.exe\"", r"C:\a.exe", "");
         for none in ["", "  \r\n", "\"\"", "\"C:\\a.exe"] {
             assert_eq!(parse(none), None, "{none:?}");
+        }
+    }
+
+    #[test]
+    fn only_the_win_key_goes_to_the_search_and_only_when_switched_on() {
+        assert!(for_search(2, true, false));
+        assert!(!for_search(2, false, false), "off by default");
+        assert!(!for_search(2, true, true), "Win closes an open Start");
+        for other in [0, 1] {
+            assert!(!for_search(other, true, false), "Ctrl+Esc and the fallback stay with Start");
         }
     }
 

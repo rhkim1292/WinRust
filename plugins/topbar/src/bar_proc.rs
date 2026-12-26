@@ -113,8 +113,8 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
             }
         }
         WIN_START => {
-            // wp 1: the program chosen for Start did not start
-            if wp == 1 || !start_program::open_chosen() { fly::toggle(fly::Kind::Start) }
+            // wp 1: the program chosen for Start did not start; 2: the Win key, which may open the search card
+            if wp == 1 || !(start_program::open_search(wp) || start_program::open_chosen()) { fly::toggle(fly::Kind::Start) }
             dim::wake(hwnd);
         }
         ALT_TAB => {

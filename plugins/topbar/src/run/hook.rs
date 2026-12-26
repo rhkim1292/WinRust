@@ -129,7 +129,7 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
                 WIN_ALONE.store(alone, Relaxed);
                 if start && queue_release(k.vkCode as u16, true) {
                     note_suppress(true);
-                    PostMessageW(BAR.load(Relaxed) as HWND, WIN_START, 0, 0);
+                    PostMessageW(BAR.load(Relaxed) as HWND, WIN_START, 2, 0);
                     return 1;
                 }
                 return r;
@@ -241,7 +241,7 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
                 } else if SWALLOWED_WIN.fetch_and(!win_bit, Relaxed) & win_bit != 0 {
                     if WIN_ALONE.swap(false, Relaxed) {
                         note_suppress(false);
-                        PostMessageW(BAR.load(Relaxed) as HWND, WIN_START, 0, 0);
+                        PostMessageW(BAR.load(Relaxed) as HWND, WIN_START, 2, 0);
                     }
                     CHORD_NEEDS_E8.store(false, Relaxed);
                     return 1;
@@ -255,7 +255,7 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
                     let queued = queue_release(k.vkCode as u16, true);
                     if queued {
                         note_suppress(true);
-                        PostMessageW(BAR.load(Relaxed) as HWND, WIN_START, 0, 0);
+                        PostMessageW(BAR.load(Relaxed) as HWND, WIN_START, 2, 0);
                         return 1; // otherwise (UIPI/blocked, queue full, or worker unavailable) let the real release through without double Start
                     }
                     note_suppress(false);
