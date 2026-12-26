@@ -49,7 +49,7 @@ pub(super) unsafe fn bg_layer(wdc: HDC, cr: RECT) -> HDC {
 pub(crate) unsafe fn cached_bg(slot: &Cell<(HDC, HBITMAP, u64)>, wdc: HDC, cr: RECT, side_bar: bool) -> HDC {
     let h = cr.bottom;
     let p = pal();
-    let flat = crate::opt(Opt::FlatBar) != 0;
+    let flat = crate::flat_bar(style(), crate::opt(Opt::FlatBar) != 0);
     let key = key_of((cr.right, h, (vert(), side_bar), at_top(), i18n::style::side() == i18n::style::Side::Left, style().light(), format!("{:?}", style()), [p.bg, p.text, p.line, p.accent], SCALE.get().to_bits(), flat));
     let (mut dc, mut bmp, k) = slot.get();
     if k == key && !dc.is_null() {

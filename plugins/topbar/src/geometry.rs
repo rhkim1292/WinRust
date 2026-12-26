@@ -33,6 +33,11 @@ pub(super) fn floating_bar() -> bool {
 pub(super) fn dock() -> bool {
     floats(style(), i18n::style::side(), i18n::style::autohide(), i18n::style::floating(), opt(Opt::FloatDock) != 0)
 }
+/// A plain fill without the glow and the edge line: the Flat bar option, and always in YASB Pink, as yasb's bar is.
+pub(super) fn flat_bar(s: Style, option: bool) -> bool {
+    option || s.tinted()
+}
+
 /// The macOS style.
 pub(super) fn mac() -> bool {
     style() == Style::Mac

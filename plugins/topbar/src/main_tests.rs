@@ -23,6 +23,12 @@ mod floating_bar_tests {
     }
 
     #[test]
+    fn the_yasb_bar_is_flat_and_the_others_by_the_option() {
+        assert!(super::flat_bar(Style::YasbPink, false) && super::flat_bar(Style::Dock, true));
+        assert!(!super::flat_bar(Style::Dock, false) && !super::flat_bar(Style::Normal, false));
+    }
+
+    #[test]
     fn the_floating_dock_option_floats_over_full_screen_windows() {
         // the separate option floats the bar without auto-hide: windows keep the whole screen, the bar lies over them
         assert!(super::floats(Style::Normal, Side::Bottom, false, false, true));
