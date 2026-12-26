@@ -8,7 +8,8 @@ If your shell runs inside a packaged app (for example the Claude desktop app), e
 into a private copy of the registry that the real session never sees. This lost Run keys, `ReplaceExplorer` and folder bindings.
 HKLM is real.
 
-- Start the installer (`install`, `update`) through `explorer.exe` (a shortcut, or `explorer.exe <bat>`). `scripts\update-plugin.ps1` does that itself.
+- From such a shell start the installer (`install`, `update`) through `explorer.exe` (a shortcut, or `explorer.exe <bat>`). `scripts\update-plugin.ps1` does that itself.
+- From any other shell start it directly: with rust-explorer in place of Explorer, `explorer.exe <shortcut>` leaves Windows Explorer windows behind.
 - `reg query HKCU\...` from such a shell shows the copy, not the truth. To read the real value, run a `.bat` through `explorer.exe`.
 - The installer itself runs elevated and may run as another administrator: `src/install/session.rs` finds the real user and writes
   their HKCU through `reg.exe` with the right hive (`i18n::reg::user_args`).
