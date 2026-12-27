@@ -9,7 +9,10 @@ use windows_sys::{core::w,Win32::{
 }};
 use winrust_picker::Choice;
 
+mod mask;
+
 const CHECK: u32 = WM_APP+3;
+const FILLING: u32 = WM_APP+4;
 const RESTORE_EVENT_TIMEOUT: Duration = Duration::from_secs(2);
 
 unsafe fn class(h: HWND, expected:&str) -> bool {
@@ -69,6 +72,12 @@ unsafe fn desktop_app(pid:u32) -> bool {
     allowed
 }
 
+// The Windows dialog a WinRust program opened because the user asked for it.
+unsafe fn own_fallback(h:HWND) -> bool {
+    let owner=GetWindow(h,GW_OWNER);
+    !owner.is_null() && !GetPropW(owner,w!("WinRust.DirectPicker")).is_null()
+}
+
 #[derive(PartialEq)]
 struct Dialog {
     pid:u32, thread:u32, name:HWND, ok:HWND, path:PathBuf, spec:String,
@@ -76,10 +85,9 @@ struct Dialog {
 
 unsafe fn identify(h:HWND, initial:bool) -> Option<Dialog> {
     if !class(h,"#32770") || (initial && IsWindowVisible(h)==0) || IsWindowEnabled(h)==0 { return None; }
-    let owner=GetWindow(h,GW_OWNER);
-    if !owner.is_null() && !GetPropW(owner,w!("WinRust.DirectPicker")).is_null() { return None; }
+    if own_fallback(h) { return None; }
     let ok=GetDlgItem(h,IDOK);
-    let combo=GetDlgItem(h,0x47c);
+    let combo=GetDlgItem(h,mask::NAME_BOX);
     let types=GetDlgItem(h,0x470);
     if !class(ok,"Button") || !class(combo,"ComboBoxEx32") || !class(types,"ComboBox")
         || !class(GetDlgItem(h,IDCANCEL),"Button") { return None; }
@@ -130,13 +138,17 @@ impl Restored {
 }
 
 // The release profile aborts on panic. An independent reader sleeps on the pipe
-// and restores the last marked window if the companion exits unexpectedly.
+// and restores every marked or masked window if the companion exits unexpectedly.
 fn recover(token:usize) {
     let mut pipe=std::io::stdin().lock();
     let mut bytes=[0;size_of::<usize>()];
-    let mut last=null_mut();
-    while pipe.read_exact(&mut bytes).is_ok() { last=usize::from_ne_bytes(bytes) as HWND; }
-    if !last.is_null() { unsafe { restore(last,token as HANDLE); } }
+    let mut all=Vec::<HWND>::new();
+    while pipe.read_exact(&mut bytes).is_ok() {
+        let h=usize::from_ne_bytes(bytes) as HWND;
+        all.retain(|&w| w!=h && unsafe { IsWindow(w) }!=0);
+        all.push(h);
+    }
+    for h in all { unsafe { mask::recover(h,token as HANDLE);restore(h,token as HANDLE); } }
 }
 
 struct Hidden<'a>(HWND,HANDLE,&'a mut Restored);
@@ -148,6 +160,7 @@ thread_local! {
 impl<'a> Hidden<'a> {
     fn new(h:HWND, token:HANDLE, restored:&'a mut Restored) -> Self {
         ACTIVE.set((h,0));
+        unsafe { mask::clear_shown_except(h,token); }
         Self(h,token,restored)
     }
     fn restore_at(&mut self, now:Instant) {
@@ -155,7 +168,7 @@ impl<'a> Hidden<'a> {
         let h=std::mem::replace(&mut self.0,null_mut());
         ACTIVE.set((null_mut(),0));
         self.2.remember_at(h,now);
-        unsafe { restore(h,self.1); }
+        unsafe { mask::clear(h,self.1);restore(h,self.1); }
     }
 }
 
@@ -197,6 +210,12 @@ unsafe fn present(h:HWND, pipe:&mut ChildStdin, restored:&mut Restored) {
 
 use std::os::windows::ffi::OsStrExt;
 
+unsafe extern "system" fn created(_:HWINEVENTHOOK,_:u32,h:HWND,obj:i32,id:i32,_:u32,_:u32) {
+    if obj==OBJID_WINDOW && id==0 && !h.is_null() && ACTIVE.get().0.is_null() && let Some(dialog)=mask::dialog_of(h) {
+        PostThreadMessageW(GetCurrentThreadId(),FILLING,dialog as _,0);
+    }
+}
+
 unsafe extern "system" fn shown(_:HWINEVENTHOOK,_:u32,h:HWND,obj:i32,id:i32,_:u32,_:u32) {
     if obj==OBJID_WINDOW && id==0 && !h.is_null() && class(h,"#32770") {
         // Some hosts show their dialog a second time on the first idle cycle.
@@ -208,6 +227,7 @@ unsafe extern "system" fn shown(_:HWINEVENTHOOK,_:u32,h:HWND,obj:i32,id:i32,_:u3
             }
             return;
         }
+        if !active.is_null() { mask::clear(h,GetCurrentProcessId() as usize as HANDLE); }
         PostThreadMessageW(GetCurrentThreadId(),CHECK,h as _,0);
     }
 }
@@ -233,8 +253,12 @@ fn main() {
                 .arg("--recover").arg(GetCurrentProcessId().to_string()).stdin(Stdio::piped()).spawn())
                 else { CloseHandle(stop);return; };
             let mut restored=Restored::default();
-            let hook=SetWinEventHook(EVENT_OBJECT_SHOW,EVENT_OBJECT_SHOW,null_mut(),Some(shown),0,0,WINEVENT_OUTOFCONTEXT|WINEVENT_SKIPOWNPROCESS);
+            let listen=|event,f:unsafe extern "system" fn(HWINEVENTHOOK,u32,HWND,i32,i32,u32,u32)| SetWinEventHook(event,event,null_mut(),Some(f),0,0,WINEVENT_OUTOFCONTEXT|WINEVENT_SKIPOWNPROCESS);
+            let hook=listen(EVENT_OBJECT_SHOW,shown);
             if !hook.is_null() {
+                // without this one the dialog is seen for a moment
+                let filling=listen(EVENT_OBJECT_CREATE,created);
+                let token=GetCurrentProcessId() as usize as HANDLE;
                 let mut m=MSG::default();
                 'listen: while MsgWaitForMultipleObjectsEx(1,&stop,INFINITE,QS_ALLINPUT,MWMO_INPUTAVAILABLE)==WAIT_OBJECT_0+1 {
                     while PeekMessageW(&mut m,null_mut(),0,0,PM_REMOVE)!=0 {
@@ -245,10 +269,14 @@ fn main() {
                             if !restored.consume(h) {
                                 if let Some(pipe)=reader.stdin.as_mut() { present(h,pipe,&mut restored); }
                             }
+                            mask::clear(h,token);
+                        } else if m.hwnd.is_null() && m.message==FILLING {
+                            if let Some(pipe)=reader.stdin.as_mut() { mask::start(m.wParam as HWND,token,pipe); }
                         }
                         else { TranslateMessage(&m);DispatchMessageW(&m); }
                     }
                 }
+                if !filling.is_null() { UnhookWinEvent(filling); }
                 UnhookWinEvent(hook);
             }
             drop(reader.stdin.take());
