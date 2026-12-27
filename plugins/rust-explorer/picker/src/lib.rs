@@ -3,7 +3,7 @@
 mod listing;
 mod paint;
 
-use std::{cell::RefCell, path::{Path, PathBuf}, ptr::{null, null_mut}};
+use std::{cell::{Cell,RefCell}, path::{Path, PathBuf}, ptr::{null, null_mut}};
 use windows_sys::Win32::{
     Foundation::*, Graphics::{Dwm::DwmSetWindowAttribute, Gdi::*},
     System::LibraryLoader::GetModuleHandleW,
@@ -40,7 +40,10 @@ pub(crate) struct View {
     pub(crate) glyphs: HFONT,
     pub(crate) surface: HBRUSH,
     pub(crate) rows: RefCell<Vec<listing::Row>>,
-    pub(crate) visible: RefCell<Vec<usize>>,}
+    pub(crate) visible: RefCell<Vec<usize>>,
+    /// the control that had the keyboard when the window was left
+    pub(crate) focus: Cell<HWND>,
+}
 
 impl View {
     fn px(&self, x: i32) -> i32 { (x*self.dpi+48)/96 }
@@ -88,8 +91,8 @@ unsafe fn run(h: HWND,v: &View,folder: PathBuf, filters:&[(&str,&str)], host:HWN
         if IsWindow(host)==0 || SetTimer(h,1,500,None)==0 { return Choice::Windows; }
     }
     ShowWindow(h,SW_SHOWNORMAL);
-    SetForegroundWindow(h);
-    SetFocus(control(NAME));
+    // refused to a background process such as the companion if asked for plainly; the focus goes on to the file name
+    winrust_common::fg::force(h);
     let mut m=MSG::default();
     while IsWindow(h)!=0 {
         let result=GetMessageW(&mut m,null_mut(),0,0);
@@ -219,6 +222,14 @@ unsafe fn owner_dpi(owner: HWND) -> i32 {
     dpi.max(96)
 }
 
+thread_local! { static OPEN: Cell<HWND> = const { Cell::new(null_mut()) }; }
+
+/// Puts the picker this thread has open in front again.
+pub fn come_back() {
+    let h=OPEN.get();
+    if !h.is_null() && unsafe { IsWindowVisible(h) }!=0 { winrust_common::fg::force(h); }
+}
+
 /// A local dialog disables its owner for the modal loop. For a foreign dialog the
 /// host stays enabled but hidden while the companion owns the interaction.
 pub fn open(owner: HWND, folder: Option<&Path>, spec: &str, external: bool) -> Choice {
@@ -244,15 +255,17 @@ pub fn open(owner: HWND, folder: Option<&Path>, spec: &str, external: bool) -> C
             WS_POPUP|WS_CAPTION|WS_SYSMENU|WS_THICKFRAME|WS_CLIPCHILDREN,(r.left+r.right-width)/2,(r.top+r.bottom-height)/2,width,height,parent,null_mut(),instance,null());
         if h.is_null() { return Choice::Windows; }
         let font=|face:&str| CreateFontW(-15*dpi/96,0,0,0,400,0,0,0,DEFAULT_CHARSET as _,0,0,CLEARTYPE_QUALITY as _,0,w(face).as_ptr());
-        let view=View { dpi,font:font(ui_face()),glyphs:font(icon_face()),surface:CreateSolidBrush(pal().bg),rows:RefCell::default(),visible:RefCell::default() };
+        let view=View { dpi,font:font(ui_face()),glyphs:font(icon_face()),surface:CreateSolidBrush(pal().bg),rows:RefCell::default(),visible:RefCell::default(),focus:Cell::new(null_mut()) };
         let dark=(!style().light()) as i32;
         DwmSetWindowAttribute(h,20,&dark as *const _ as _,4);
         SetWindowLongPtrW(h,GWLP_USERDATA,&view as *const _ as _);
         let disable=!external && !owner.is_null() && IsWindowEnabled(owner)!=0;
         if disable { EnableWindow(owner,0); }
         let result=if controls(h,&view,&filters) {
+            OPEN.set(h);
             run(h,&view,folder.map_or_else(home,Path::to_path_buf),&filters,host)
         } else { Choice::Windows };
+        OPEN.set(null_mut());
         if disable { EnableWindow(owner,1); }
         if IsWindow(h)!=0 { DestroyWindow(h); }
         if !parent.is_null() && IsWindow(parent)!=0 { SetActiveWindow(parent); }

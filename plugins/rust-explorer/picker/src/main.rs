@@ -232,6 +232,13 @@ unsafe extern "system" fn shown(_:HWINEVENTHOOK,_:u32,h:HWND,obj:i32,id:i32,_:u3
     }
 }
 
+// Many applications show their dialog again right after the picker opened. Hiding it hands the foreground to the window
+// that owns it, which then covers the picker. That window waits for the dialog, so the picker belongs in front of it.
+unsafe extern "system" fn fronted(_:HWINEVENTHOOK,_:u32,h:HWND,_:i32,_:i32,_:u32,_:u32) {
+    let (active,_)=ACTIVE.get();
+    if !active.is_null() && !h.is_null() && (h==active || h==GetWindow(active,GW_OWNER)) { winrust_picker::come_back(); }
+}
+
 fn main() {
     if winrust_common::proc::elevated() { return; }
     let mut args=winrust_common::launch::args().skip(1);
@@ -258,6 +265,8 @@ fn main() {
             if !hook.is_null() {
                 // without this one the dialog is seen for a moment
                 let filling=listen(EVENT_OBJECT_CREATE,created);
+                // and without this one the picker can end up behind the application
+                let front=listen(EVENT_SYSTEM_FOREGROUND,fronted);
                 let token=GetCurrentProcessId() as usize as HANDLE;
                 let mut m=MSG::default();
                 'listen: while MsgWaitForMultipleObjectsEx(1,&stop,INFINITE,QS_ALLINPUT,MWMO_INPUTAVAILABLE)==WAIT_OBJECT_0+1 {
@@ -276,8 +285,7 @@ fn main() {
                         else { TranslateMessage(&m);DispatchMessageW(&m); }
                     }
                 }
-                if !filling.is_null() { UnhookWinEvent(filling); }
-                UnhookWinEvent(hook);
+                for hook in [front,filling,hook] { if !hook.is_null() { UnhookWinEvent(hook); } }
             }
             drop(reader.stdin.take());
             let _=reader.wait();

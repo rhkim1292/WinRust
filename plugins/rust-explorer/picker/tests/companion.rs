@@ -2,7 +2,7 @@
 //! Stop your own companion first (`winrust-picker --stop`): a session runs only one.
 use std::{fs,path::{Path,PathBuf},ptr::{null,null_mut},sync::{Arc,atomic::{AtomicBool,Ordering::SeqCst}},thread::{self,JoinHandle},time::{Duration,Instant}};
 use windows_sys::{core::w, Win32::{Foundation::*,System::{StationsAndDesktops::*,Threading::*},
-    UI::{Controls::Dialogs::*,WindowsAndMessaging::*}}};
+    UI::{Accessibility::NotifyWinEvent,Controls::Dialogs::*,WindowsAndMessaging::*}}};
 
 const WAIT: Duration=Duration::from_secs(12);
 
@@ -27,16 +27,19 @@ impl Drop for Stop {
     fn drop(&mut self) { let _=std::process::Command::new(env!("CARGO_BIN_EXE_winrust-picker")).arg("--stop").status(); }
 }
 
-/// An application with a standard dialog of its own.
+/// An application with a window and a standard dialog of its own.
 fn app(desktop:isize, folder:&Path, save:bool) -> JoinHandle<Option<PathBuf>> {
     let dir=wide(folder.to_str().unwrap());
     thread::spawn(move|| unsafe {
         assert_ne!(SetThreadDesktop(desktop as _),0);
+        let window=CreateWindowExW(0,w!("STATIC"),w!("Browser"),WS_POPUP|WS_VISIBLE,0,0,1600,1000,null_mut(),null_mut(),null_mut(),null());
+        assert!(!window.is_null());
         let filter=wide("All files (*.*)\0*.*\0");
         let mut file=[0u16;1024];
-        let mut ofn=OPENFILENAMEW { lStructSize:size_of::<OPENFILENAMEW>() as u32,lpstrFilter:filter.as_ptr(),
+        let mut ofn=OPENFILENAMEW { lStructSize:size_of::<OPENFILENAMEW>() as u32,hwndOwner:window,lpstrFilter:filter.as_ptr(),
             lpstrFile:file.as_mut_ptr(),nMaxFile:1024,lpstrInitialDir:dir.as_ptr(),Flags:OFN_EXPLORER|OFN_NOCHANGEDIR, ..Default::default() };
         let ok=if save { GetSaveFileNameW(&mut ofn) } else { GetOpenFileNameW(&mut ofn) };
+        DestroyWindow(window);
         (ok!=0).then(||String::from_utf16_lossy(&file[..file.iter().position(|&c|c==0).unwrap()]).into())
     })
 }
@@ -62,6 +65,14 @@ fn until<T>(what:&str, mut f:impl FnMut()->Option<T>) -> T {
 unsafe fn picker() -> HWND {
     until("WinRust picker",|| unsafe { let h=FindWindowW(w!("WinRust.OpenPicker"),null()); (!h.is_null() && IsWindowVisible(h)!=0).then_some(h) })
 }
+
+/// Whether the picker `h` is above the window of the application.
+unsafe fn on_top(h:HWND) -> bool { unsafe {
+    let browser=FindWindowW(w!("STATIC"),w!("Browser"));
+    let mut below=h;
+    while !below.is_null() && below!=browser { below=GetWindow(below,GW_HWNDNEXT); }
+    !browser.is_null() && below==browser
+} }
 
 /// The Windows dialog is there for the user and back to its own look; then cancel it.
 unsafe fn usable(what:&str, app:JoinHandle<Option<PathBuf>>) { unsafe {
@@ -117,6 +128,17 @@ fn windows_dialog_is_never_seen_before_the_picker_and_always_comes_back() {
             let (seen,_)=watched(&mut || {
                 let open=app(desktop,&root,false);
                 let h=picker();
+                let has_focus=|id| { let mut i=GUITHREADINFO { cbSize:size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+                    GetGUIThreadInfo(GetWindowThreadProcessId(h,null_mut()),&mut i)!=0 && i.hwndFocus==GetDlgItem(h,id) };
+                until("focus in the file name",|| has_focus(1004).then_some(()));
+                // the application's window comes to the front, as after the second time Windows shows and hides the dialog
+                let browser=FindWindowW(w!("STATIC"),w!("Browser"));
+                thread::sleep(Duration::from_millis(300));
+                SetWindowPos(h,HWND_BOTTOM,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
+                assert!(!on_top(h));
+                NotifyWinEvent(EVENT_SYSTEM_FOREGROUND,browser,OBJID_WINDOW,0);
+                until("picker above the application",|| on_top(h).then_some(()));
+                until("focus back in the file name",|| has_focus(1004).then_some(()));
                 if choose {
                     until("folder",|| (SendDlgItemMessageW(h,1003,LB_GETCOUNT,0,0)==1).then_some(()));
                     SendDlgItemMessageW(h,1004,WM_SETTEXT,0,wide("File 02.txt").as_ptr() as _);

@@ -13,6 +13,16 @@ pub(crate) unsafe extern "system" fn wnd(h: HWND, msg: u32, wp: usize, lp: isize
     let v = &*state;
     match msg {
         WM_NCDESTROY => { SetWindowLongPtrW(h, GWLP_USERDATA, 0); }
+        WM_ACTIVATE if (wp & 0xffff) as u32==WA_INACTIVE => {
+            let focus=GetFocus();
+            if IsChild(h,focus)!=0 { v.focus.set(focus); }
+        }
+        WM_SETFOCUS => {
+            let last=v.focus.get();
+            SetFocus(if !last.is_null() && IsWindowEnabled(last)!=0 { last } else { GetDlgItem(h,NAME) });
+            return 0;
+        }
+        winrust_common::fg::WM_FORCE => { winrust_common::fg::take_foreground(h); return 0; }
         WM_CLOSE => { PostMessageW(h, ACTION, IDCANCEL as _, 0); return 0; }
         WM_COMMAND => { PostMessageW(h, ACTION, wp, 0); return 0; }
         WM_SIZE if wp != SIZE_MINIMIZED as usize => { layout(h, v); return 0; }
