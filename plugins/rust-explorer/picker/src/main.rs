@@ -2,7 +2,7 @@
 //! only. The original stays alive and validates the path after explicit selection.
 #![windows_subsystem="windows"]
 #![allow(unsafe_op_in_unsafe_fn)]
-use std::{io::{Read,Write}, path::PathBuf, process::{ChildStdin,Command,Stdio}, ptr::{null,null_mut}, time::{Duration,Instant}};
+use std::{io::{Read,Write}, path::PathBuf, process::{ChildStdin,Command,Stdio}, ptr::{null,null_mut}};
 use windows_sys::{core::w,Win32::{
     Foundation::*, Security::*, System::Threading::*,
     UI::{Accessibility::*, Input::KeyboardAndMouse::IsWindowEnabled, WindowsAndMessaging::*},
@@ -13,7 +13,6 @@ mod mask;
 
 const CHECK: u32 = WM_APP+3;
 const FILLING: u32 = WM_APP+4;
-const RESTORE_EVENT_TIMEOUT: Duration = Duration::from_secs(2);
 
 unsafe fn class(h: HWND, expected:&str) -> bool {
     let mut buf=[0;64];
@@ -72,10 +71,10 @@ unsafe fn desktop_app(pid:u32) -> bool {
     allowed
 }
 
-// The Windows dialog a WinRust program opened because the user asked for it.
-unsafe fn own_fallback(h:HWND) -> bool {
+// The user asked for this Windows dialog: in the picker, or in a WinRust program that opened it for that.
+unsafe fn stays_native(h:HWND) -> bool {
     let owner=GetWindow(h,GW_OWNER);
-    !owner.is_null() && !GetPropW(owner,w!("WinRust.DirectPicker")).is_null()
+    !GetPropW(h,GIVEN_BACK).is_null() || !owner.is_null() && !GetPropW(owner,w!("WinRust.DirectPicker")).is_null()
 }
 
 #[derive(PartialEq)]
@@ -85,7 +84,7 @@ struct Dialog {
 
 unsafe fn identify(h:HWND, initial:bool) -> Option<Dialog> {
     if !class(h,"#32770") || (initial && IsWindowVisible(h)==0) || IsWindowEnabled(h)==0 { return None; }
-    if own_fallback(h) { return None; }
+    if stays_native(h) { return None; }
     let ok=GetDlgItem(h,IDOK);
     let combo=GetDlgItem(h,mask::NAME_BOX);
     let types=GetDlgItem(h,0x470);
@@ -110,31 +109,16 @@ unsafe fn identify(h:HWND, initial:bool) -> Option<Dialog> {
     Some(Dialog{pid,thread,name,ok,path,spec})
 }
 
-// The property belongs to this window instance and disappears if the HWND is reused.
+// The properties belong to this window instance and disappear if the HWND is reused.
 const MARK: windows_sys::core::PCWSTR = w!("WinRust.HiddenOpen");
+// Windows can show a restored dialog more than once: it is not a new Open dialog, however often that happens.
+const GIVEN_BACK: windows_sys::core::PCWSTR = w!("WinRust.GivenBack");
 
 unsafe fn restore(h:HWND, token:HANDLE) {
     if GetPropW(h,MARK)!=token { return; }
+    SetPropW(h,GIVEN_BACK,token);
     ShowWindowAsync(h,SW_SHOWNORMAL);
     RemovePropW(h,MARK);
-}
-
-#[derive(Default)]
-struct Restored(Vec<(HWND,Instant)>);
-
-impl Restored {
-    fn remember_at(&mut self,h:HWND,now:Instant) {
-        self.0.retain(|(window,_)| *window!=h);
-        self.0.push((h,now+RESTORE_EVENT_TIMEOUT));
-    }
-    fn consume(&mut self,h:HWND) -> bool { self.consume_at(h,Instant::now()) }
-    fn consume_at(&mut self,h:HWND,now:Instant) -> bool {
-        self.0.retain(|(_,expires)| *expires>now);
-        if let Some(i)=self.0.iter().position(|(window,_)| *window==h) {
-            self.0.remove(i);
-            true
-        } else { false }
-    }
 }
 
 // The release profile aborts on panic. An independent reader sleeps on the pipe
@@ -151,37 +135,33 @@ fn recover(token:usize) {
     for h in all { unsafe { mask::recover(h,token as HANDLE);restore(h,token as HANDLE); } }
 }
 
-struct Hidden<'a>(HWND,HANDLE,&'a mut Restored);
+struct Hidden(HWND,HANDLE);
 
 thread_local! {
     static ACTIVE:std::cell::Cell<(HWND,u8)>=const { std::cell::Cell::new((null_mut(),0)) };
 }
 
-impl<'a> Hidden<'a> {
-    fn new(h:HWND, token:HANDLE, restored:&'a mut Restored) -> Self {
+impl Hidden {
+    fn new(h:HWND, token:HANDLE) -> Self {
         ACTIVE.set((h,0));
         unsafe { mask::clear_shown_except(h,token); }
-        Self(h,token,restored)
+        Self(h,token)
     }
-    fn restore_at(&mut self, now:Instant) {
-        if self.0.is_null() { return; }
-        let h=std::mem::replace(&mut self.0,null_mut());
+}
+
+impl Drop for Hidden {
+    fn drop(&mut self) {
         ACTIVE.set((null_mut(),0));
-        self.2.remember_at(h,now);
-        unsafe { mask::clear(h,self.1);restore(h,self.1); }
+        unsafe { mask::clear(self.0,self.1);restore(self.0,self.1); }
     }
 }
 
-impl Drop for Hidden<'_> {
-    fn drop(&mut self) { self.restore_at(Instant::now()); }
-}
-
-unsafe fn present(h:HWND, pipe:&mut ChildStdin, restored:&mut Restored) {
+unsafe fn present(h:HWND, pipe:&mut ChildStdin) {
     let Some(dialog)=identify(h,true) else { return };
     let token=GetCurrentProcessId() as usize as HANDLE;
     if !GetPropW(h,MARK).is_null() || pipe.write_all(&(h as usize).to_ne_bytes()).is_err()
         || SetPropW(h,MARK,token)==0 { return; }
-    let _hidden=Hidden::new(h,token,restored);
+    let _hidden=Hidden::new(h,token);
     // Host initialization can re-show the native window at the first idle cycle.
     // Bound retries and leave a busy application on its own UI.
     let start=std::time::Instant::now();
@@ -259,7 +239,6 @@ fn main() {
             let Ok(mut reader)=std::env::current_exe().and_then(|exe|Command::new(exe)
                 .arg("--recover").arg(GetCurrentProcessId().to_string()).stdin(Stdio::piped()).spawn())
                 else { CloseHandle(stop);return; };
-            let mut restored=Restored::default();
             let listen=|event,f:unsafe extern "system" fn(HWINEVENTHOOK,u32,HWND,i32,i32,u32,u32)| SetWinEventHook(event,event,null_mut(),Some(f),0,0,WINEVENT_OUTOFCONTEXT|WINEVENT_SKIPOWNPROCESS);
             let hook=listen(EVENT_OBJECT_SHOW,shown);
             if !hook.is_null() {
@@ -274,10 +253,7 @@ fn main() {
                         if m.message==WM_QUIT {break 'listen;}
                         if m.hwnd.is_null() && m.message==CHECK {
                             let h=m.wParam as HWND;
-                            // Showing a fallback emits the same event as a new Open dialog.
-                            if !restored.consume(h) {
-                                if let Some(pipe)=reader.stdin.as_mut() { present(h,pipe,&mut restored); }
-                            }
+                            if let Some(pipe)=reader.stdin.as_mut() { present(h,pipe); }
                             mask::clear(h,token);
                         } else if m.hwnd.is_null() && m.message==FILLING {
                             if let Some(pipe)=reader.stdin.as_mut() { mask::start(m.wParam as HWND,token,pipe); }
@@ -310,68 +286,6 @@ mod tests {
     }
 
     #[test]
-    fn restored_show_suppression_is_one_shot() {
-        let h=1usize as HWND;
-        let now=Instant::now();
-        let mut restored=Restored::default();
-        restored.remember_at(h,now);
-        assert!(restored.consume_at(h,now+Duration::from_millis(1)));
-        assert!(!restored.consume_at(h,now+Duration::from_millis(2)));
-    }
-
-    #[test]
-    fn restored_show_suppression_expires_and_is_scoped_per_window() {
-        let (h,other)=(1usize as HWND,2usize as HWND);
-        let now=Instant::now();
-        let mut restored=Restored::default();
-        restored.remember_at(h,now);
-        assert!(!restored.consume_at(other,now+Duration::from_millis(1)));
-        assert!(restored.consume_at(h,now+Duration::from_millis(1)));
-        restored.remember_at(other,now);
-        assert!(!restored.consume_at(other,now+RESTORE_EVENT_TIMEOUT));
-    }
-
-    #[test]
-    fn hidden_restore_refreshes_suppression_after_long_browse() {
-        let (h,token)=(1usize as HWND,1usize as HANDLE);
-        let hidden_at=Instant::now();
-        let restored_at=hidden_at+RESTORE_EVENT_TIMEOUT+Duration::from_secs(5);
-        let mut restored=Restored::default();
-        restored.remember_at(h,hidden_at);
-        let mut hidden=Hidden::new(h,token,&mut restored);
-        assert_eq!(ACTIVE.get(),(h,0));
-        hidden.restore_at(restored_at);
-        drop(hidden);
-        assert_eq!(ACTIVE.get(),(null_mut(),0));
-        assert!(restored.consume_at(h,restored_at+Duration::from_millis(500)));
-        assert!(!restored.consume_at(h,restored_at+Duration::from_millis(501)));
-
-        let mut hidden=Hidden::new(h,token,&mut restored);
-        hidden.restore_at(restored_at);
-        drop(hidden);
-        assert!(!restored.consume_at(h,restored_at+RESTORE_EVENT_TIMEOUT));
-    }
-
-    #[test]
-    fn hidden_drop_records_restore_suppression_on_scope_exit() {
-        let (h,token)=(1usize as HWND,1usize as HANDLE);
-        let mut restored=Restored::default();
-        {
-            let _hidden=Hidden::new(h,token,&mut restored);
-            assert_eq!(ACTIVE.get(),(h,0));
-        }
-        let after=Instant::now();
-        assert_eq!(ACTIVE.get(),(null_mut(),0));
-        assert!(restored.consume_at(h,after+Duration::from_millis(500)));
-
-        {
-            let _hidden=Hidden::new(h,token,&mut restored);
-        }
-        let after=Instant::now();
-        assert!(!restored.consume_at(h,after+RESTORE_EVENT_TIMEOUT));
-    }
-
-    #[test]
     #[ignore="creates an isolated Windows desktop"]
     fn restore_only_the_marked_window() {
         use windows_sys::Win32::System::StationsAndDesktops::*;
@@ -388,9 +302,12 @@ mod tests {
             restore(h,GetCurrentProcess());
             assert_eq!(GetPropW(h,MARK),token);
             assert_eq!(IsWindowVisible(h),0);
-            let mut restored=Restored::default();
-            drop(Hidden::new(h,token,&mut restored));
-            assert!(restored.consume(h));
+            assert!(!stays_native(h));
+            let hidden=Hidden::new(h,token);
+            assert_eq!(ACTIVE.get(),(h,0));
+            drop(hidden);
+            assert_eq!(ACTIVE.get(),(null_mut(),0));
+            assert!(stays_native(h));
             let mut m=MSG::default();
             while PeekMessageW(&mut m,null_mut(),0,0,PM_REMOVE)!=0 { DispatchMessageW(&m); }
             assert_ne!(IsWindowVisible(h),0);

@@ -78,7 +78,7 @@ unsafe fn on_top(h:HWND) -> bool { unsafe {
 unsafe fn usable(what:&str, app:JoinHandle<Option<PathBuf>>) { unsafe {
     let h=until(what,|| { let h=native(); on_screen(h).then_some(h) });
     until("plain window style",|| (GetWindowLongPtrW(h,GWL_EXSTYLE) as u32 & WS_EX_LAYERED==0).then_some(()));
-    thread::sleep(Duration::from_millis(150));
+    thread::sleep(Duration::from_millis(400));
     assert!(on_screen(h),"{what}: gone again");
     PostMessageW(h,WM_COMMAND,IDCANCEL as _,0);
     assert_eq!(app.join().unwrap(),None);
@@ -150,9 +150,15 @@ fn windows_dialog_is_never_seen_before_the_picker_and_always_comes_back() {
             assert_eq!(seen,Duration::ZERO,"the Windows dialog flashed");
         }
 
-        let open=app(desktop,&root,false);
-        PostMessageW(picker(),WM_COMMAND,1007,0);
-        usable("Windows dialog on request",open);
+        // Windows can show a dialog that was given back once more: the picker must not take it again.
+        let runs=std::env::var("PICKER_RUNS").ok().and_then(|s|s.parse().ok()).unwrap_or(8);
+        for i in 0..runs {
+            let open=app(desktop,&root,false);
+            let h=picker();
+            thread::sleep(Duration::from_millis(i%3*200));
+            PostMessageW(h,WM_COMMAND,1007,0);
+            usable("Windows dialog on request",open);
+        }
 
         let (_,masked)=watched(&mut || { let save=app(desktop,&root,true); usable("Save dialog",save); });
         println!("Save dialog held back for {:.1} ms",masked.as_secs_f64()*1e3);

@@ -21,7 +21,7 @@ pub unsafe fn start(h:HWND, token:HANDLE, pipe:&mut ChildStdin) {
     let mut pid=0;
     GetWindowThreadProcessId(h,&mut pid);
     if IsWindowVisible(h)!=0 || GetWindowLongPtrW(h,GWL_EXSTYLE) as u32 & WS_EX_LAYERED!=0
-        || own_fallback(h) || !desktop_app(pid) || !GetPropW(h,MASK).is_null()
+        || stays_native(h) || !desktop_app(pid) || !GetPropW(h,MASK).is_null()
         || pipe.write_all(&(h as usize).to_ne_bytes()).is_err() || SetPropW(h,MASK,token)==0 { return; }
     MASKED.with_borrow_mut(|all| { all.retain(|&w| w!=h && IsWindow(w)!=0); all.push(h); });
     let (window,token)=(h as isize,token as isize);
