@@ -44,6 +44,7 @@ mod hotspot;
 mod menu;
 mod net;
 mod netdata;
+mod no_slow;
 mod overview;
 mod power;
 mod power_mode;

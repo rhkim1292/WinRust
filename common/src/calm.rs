@@ -98,11 +98,12 @@ fn windows() -> HashMap<u32, bool> {
 }
 
 /// The programs to slow, by exe name: a browser is many processes, and only one of them owns the windows and another one the sound.
-fn to_calm(procs: &[(u32, String)], windows: &HashMap<u32, bool>, sound: &HashSet<u32>, cpu: &HashMap<&str, u64>) -> HashSet<String> {
+/// `mine`: the user's own list (`never_slow`).
+fn to_calm(procs: &[(u32, String)], windows: &HashMap<u32, bool>, sound: &HashSet<u32>, cpu: &HashMap<&str, u64>, mine: &[String]) -> HashSet<String> {
     let names = |pick: &dyn Fn(u32) -> bool| -> HashSet<&str> { procs.iter().filter(|p| pick(p.0)).map(|p| p.1.as_str()).collect() };
     let minimized = names(&|p| windows.get(&p) == Some(&false));
     let awake = names(&|p| windows.get(&p) == Some(&true) || sound.contains(&p));
-    minimized.into_iter().filter(|n| !awake.contains(n) && !KEEP.contains(n) && !KEEP_TOO.contains(n) && !cpu.get(n).is_some_and(|&c| hog(c))).map(str::to_string).collect()
+    minimized.into_iter().filter(|n| !awake.contains(n) && !KEEP.contains(n) && !KEEP_TOO.contains(n) && !mine.iter().any(|m| m == n) && !cpu.get(n).is_some_and(|&c| hog(c))).map(str::to_string).collect()
 }
 
 thread_local! {
@@ -137,7 +138,7 @@ fn tick(playing: fn() -> Option<HashSet<u32>>) {
     CPU.set(now);
     // the first round does not know yet who is busy; without the list of sounds nobody is slowed
     let calm_now = match playing() {
-        Some(sound) if !before.is_empty() => to_calm(&procs, &windows(), &sound, &used),
+        Some(sound) if !before.is_empty() => to_calm(&procs, &windows(), &sound, &used, &crate::never_slow::list()),
         _ => HashSet::new(),
     };
     for ((_, name), h) in open {
@@ -185,9 +186,10 @@ mod tests {
     fn who_is_slowed() {
         let procs: Vec<(u32, String)> = [(10, "edge.exe"), (11, "edge.exe"), (20, "music.exe"), (21, "music.exe"), (30, "render.exe"), (40, "two.exe"), (41, "two.exe"), (50, "tray.exe"), (60, "cmd.exe"), (70, "discord.exe")].map(|(p, n)| (p, n.to_string())).into();
         let windows = HashMap::from([(10, false), (20, false), (30, false), (40, false), (41, true), (60, false), (70, false)]);
-        let got = to_calm(&procs, &windows, &HashSet::from([21]), &HashMap::from([("render.exe", 40_000_000), ("edge.exe", 1_000_000)]));
+        let calmed = |mine: &[String]| to_calm(&procs, &windows, &HashSet::from([21]), &HashMap::from([("render.exe", 40_000_000), ("edge.exe", 1_000_000)]), mine);
         // not: sound in a process without a window, busy, a second window open, no window at all, a terminal, voice chat
-        assert_eq!(got, HashSet::from(["edge.exe".to_string()]));
+        assert_eq!(calmed(&[]), HashSet::from(["edge.exe".to_string()]));
+        assert!(calmed(&["edge.exe".to_string()]).is_empty(), "the user's own list");
         assert!(KEEP_TOO.iter().all(|k| k.to_lowercase() == *k), "names are compared in lower case");
     }
 

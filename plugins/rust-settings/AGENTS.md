@@ -24,7 +24,7 @@ documented Win32 or WinRT calls only: no `reg.exe`, no shell, no strings run as 
 | `audio.rs` | volume, mute, device lists (uses `winrust-common` feature `audio`) |
 | `netdata.rs` | the Network page's data, read in a thread (`WM_NET`) |
 | `net/` (`mod`, `dns`, `dns_apply`), `wifi/` (`mod`, `profile`), `hotspot.rs`, `bt/` (`mod`, `device`) | adapters and DNS presets/custom config, WLAN API and XML profiles, mobile hotspot, Bluetooth radios/pairing/audio |
-| `power.rs`, `power_mode.rs`, `disk.rs` | battery, power plan, lid/timeout actions; power mode row; drive info and free space |
+| `power.rs`, `power_mode.rs`, `no_slow.rs`, `disk.rs` | battery, power plan, lid/timeout actions; power mode row; the user's list of programs topbar never slows (`common::never_slow`); drive info and free space |
 | `security/` (`mod`, `ops`, `wmi`, `defender`, `status`, `cards`, `icons`, `paint`, `rows`), `wu.rs` | Security Center, WMI/Defender CLI, security page cards/painting/rows; Windows Update Agent |
 | `wall/` (`mod`, `link`, `address`, `download`, `image`) | a solid color as the wallpaper and keeping a picture as the wallpaper; the rows for wallpaper sites and a copied link; which addresses may be opened; the download (WinINet); whether the picture is complete |
 | `backdrop.rs` | the desktop picture, on every display or on one |

@@ -197,7 +197,7 @@ pub(crate) enum Cmd {
     AddExclusion,
     /// Removes a Defender path exclusion after a second click.
     RemoveExclusion(String),
-    Reveal(String),
+    Reveal(String), AddNoSlow, RemoveNoSlow(String), // AddNoSlow, RemoveNoSlow: the programs never slowed down, see no_slow.rs
 }
 pub(crate) struct Page {
     pub(crate) title: String,

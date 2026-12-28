@@ -43,7 +43,7 @@ Use it with `#[macro_use] extern crate winrust_common;` at the crate root.
 | `brightness.rs` | brightness of the built-in panel |
 | `bt.rs` | which audio endpoint belongs to a paired Bluetooth device |
 | `hdr.rs` | HDR of one display (`state`, `set`) or of all of them at once (`toggle`) |
-| `mem.rs`, `eco.rs`, `calm.rs`, `shell_block.rs`, `audio.rs`, `utf16.rs` | memory lists, efficiency mode (busy programs during a game; minimized programs), shell-process block guard (topbar + rtaskmgr), Core Audio (feature `audio`), UTF-16 rules |
+| `mem.rs`, `eco.rs`, `calm.rs`, `never_slow.rs`, `shell_block.rs`, `audio.rs`, `utf16.rs` | memory lists, efficiency mode (busy programs during a game; minimized programs; the user's list of programs it leaves alone), shell-process block guard (topbar + rtaskmgr), Core Audio (feature `audio`), UTF-16 rules |
 | `dwrite/` | shared DirectWrite + Direct2D text rendering and measurement onto GDI DCs (`mod.rs`, `engine.rs`, `render.rs`, `glyphs.rs`: which characters a font lacks, feature `dwrite`), with GDI fallback; `draw_runs` for many texts in one pass |
 
 ## Rules

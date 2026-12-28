@@ -37,6 +37,7 @@ pub(crate) mod mft_walk;
 pub mod mft_read;
 pub mod mft_runs;
 pub mod mods;
+pub mod never_slow;
 pub mod numbers;
 pub mod frames;
 pub mod hdr;

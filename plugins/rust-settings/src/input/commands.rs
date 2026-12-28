@@ -37,6 +37,11 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                     security::remove_exclusion(path);
                 }
             }
+            Cmd::RemoveNoSlow(name) => {
+                if once_more(label) {
+                    say(no_slow::remove(&name));
+                }
+            }
             Cmd::RemoveVideo(path) => {
                 if once_more(&path) {
                     match live::remove(std::path::Path::new(&path)) {
@@ -169,6 +174,11 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                             security::add_exclusion(folder);
                         }
                     }
+                    Cmd::AddNoSlow => {
+                        if let Some(m) = no_slow::add(hwnd) {
+                            say(m);
+                        }
+                    }
                     Cmd::DefaultApps(app, _) => default_apps::open(hwnd, &app),
                     Cmd::OpenShortcuts(tool) => {
                         if !winrust_common::shortcuts::open_tool(tool) {
@@ -219,7 +229,7 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                         }
                     }
                     Cmd::PickUpdate(id) => wu::pick(&id),
-                    Cmd::Uninstall(..) | Cmd::BtDevice(_) | Cmd::Restore(_) | Cmd::RemoveExclusion(_) | Cmd::RemoveVideo(_) => {}
+                    Cmd::Uninstall(..) | Cmd::BtDevice(_) | Cmd::Restore(_) | Cmd::RemoveExclusion(_) | Cmd::RemoveNoSlow(_) | Cmd::RemoveVideo(_) => {}
                 }
             }
         }

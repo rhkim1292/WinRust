@@ -13,7 +13,7 @@ use windows_sys::Win32::{
 
 pub(crate) const TICK: Duration = Duration::from_secs(5);
 
-/// Never touched: what keeps sound, the screen, voice chat and streaming smooth, and the shell itself.
+/// Never touched: what keeps sound, the screen, voice chat and streaming smooth, and the shell itself. The user adds more: `never_slow`.
 pub(crate) const KEEP: &[&str] = &[
     "system", "registry", "smss.exe", "csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe", "dwm.exe",
     "audiodg.exe", "fontdrvhost.exe", "svchost.exe", "msmpeng.exe", "topbar.exe", "reshell.exe", "rs-shell.exe", "task manager.exe", "rtaskmgr-win32.exe",
@@ -34,8 +34,8 @@ pub(crate) fn hog(cpu_delta: u64) -> bool {
     cpu_delta > TICK.as_nanos() as u64 / 100 / 2
 }
 
-fn exempt(name: &str, front: &str, game: &str) -> bool {
-    name == front || name == game || KEEP.contains(&name)
+fn exempt(name: &str, front: &str, game: &str, mine: &[String]) -> bool {
+    name == front || name == game || KEEP.contains(&name) || mine.iter().any(|n| n == name)
 }
 
 fn ft(t: FILETIME) -> u64 {
@@ -109,6 +109,7 @@ pub fn auto_loop() {
         let mut fg = 0u32;
         unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut fg) };
         let me = std::process::id();
+        let mine = crate::never_slow::list();
         let procs = processes();
         let front = procs.iter().find(|p| p.0 == fg).map(|p| p.1.clone()).unwrap_or_default();
         if !front.is_empty() && crate::install::is_fullscreen_or_busy() {
@@ -124,7 +125,7 @@ pub fn auto_loop() {
         }
         let mut seen = HashMap::new();
         for (pid, name) in procs {
-            if pid <= 4 || pid == me || pid == fg || exempt(&name, &front, &game) {
+            if pid <= 4 || pid == me || pid == fg || exempt(&name, &front, &game, &mine) {
                 continue;
             }
             let Some(h) = open(pid) else { continue }; // protected, or another user's
@@ -156,9 +157,12 @@ mod tests {
     fn rule() {
         assert!(hog(30_000_000), "3 s of CPU in a 5 s tick");
         assert!(!hog(20_000_000), "2 s of 5: under half a core");
-        assert!(exempt("game.exe", "game.exe", "") && exempt("audiodg.exe", "game.exe", "") && exempt("discord.exe", "", ""));
-        assert!(exempt("game.exe", "chrome.exe", "game.exe"), "the game keeps its speed after Alt+Tab");
-        assert!(!exempt("chrome.exe", "game.exe", "game.exe"));
+        assert!(exempt("game.exe", "game.exe", "", &[]) && exempt("audiodg.exe", "game.exe", "", &[]) && exempt("discord.exe", "", "", &[]));
+        assert!(exempt("game.exe", "chrome.exe", "game.exe", &[]), "the game keeps its speed after Alt+Tab");
+        assert!(!exempt("chrome.exe", "game.exe", "game.exe", &[]));
+        let mine = ["chrome.exe".to_string()];
+        assert!(exempt("chrome.exe", "game.exe", "game.exe", &mine), "the user's own list");
+        assert!(!exempt("chrome2.exe", "game.exe", "game.exe", &mine));
         assert!(KEEP.iter().all(|k| k.to_lowercase() == *k), "names are compared in lower case");
     }
 
