@@ -64,6 +64,7 @@ pub(super) unsafe fn on_nav(h: HWND, wp: WPARAM) -> LRESULT {
             let list = ST.with_borrow(|s| s.list);
             if let Some(drive) = drive_at(put(list, LVM_GETNEXTITEM, usize::MAX, LVNI_SELECTED as isize)) { properties(&drive); }
         }
+        3 if network::here() => {} // a server or a device has no property sheet
         3 => { let (_, dir, sel) = selected(); if sel.is_empty() { properties(&dir) } else { properties_many(h, &sel) } }
         5 => address_focus(),
         _ => if let Some(p) = up_target(&cur_dir()) { go(h, p) },
@@ -129,6 +130,8 @@ pub(super) unsafe fn on_go(h: HWND, wp: WPARAM) -> LRESULT {
             load(h, THIS_PC.into());
         } else if is_home_address(text) || text.eq_ignore_ascii_case(home_label()) {
             go(h, HOME.into());
+        } else if text.to_lowercase() == ui::network_label().to_lowercase() {
+            go(h, NETWORK.into());
         } else {
             open_path(h, typed_path(text, &cur_dir()));
         }

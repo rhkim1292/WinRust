@@ -227,7 +227,7 @@ pub(super) unsafe fn switch(g: *mut GpGraphics, right: i32, cy: i32, at: Option<
         let end = if warm { rgb(255, 205, 140) } else { blue(t).1 };
         gradient(g, r, argb(t.accent, at), argb(mix(t.accent, end, if warm { 0.75 } else { 0.35 }), at), rd(h), true);
         let x = r.left + p(2) + ((w - h) as f32 * at) as i32;
-        let knob = if warm { mix(WHITE, rgb(255, 232, 196), at) } else { mix(WHITE, on_accent(t), at) };
+        let knob = if warm { mix(WHITE, rgb(255, 232, 196), at) } else { mix(WHITE, t.on_accent, at) };
         fill_rounded_on(g, RECT { left: x, top: r.top + p(2), right: x + h - p(4), bottom: r.bottom - p(2) }, knob, 1.0, rd(h - p(4)));
     }
 }

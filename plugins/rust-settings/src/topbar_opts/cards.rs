@@ -177,7 +177,7 @@ pub(crate) unsafe fn paint_home(mem: HDC, a: &App, t: &Theme, cw: i32, ch: i32, 
         let hot = a.hover == Some(i);
         let bt = r.top + (r.bottom - r.top - badge_sz) / 2;
         let badge = RECT { left: r.left + p(16), top: bt, right: r.left + p(16) + badge_sz, bottom: bt + badge_sz };
-        let (tint, on) = if t.mono { (t.accent, on_accent(t)) } else { (if t.light { color } else { mix(color, rgb(255, 255, 255), 0.15) }, rgb(255, 255, 255)) };
+        let (tint, on) = if t.mono { (t.accent, t.on_accent) } else { (if t.light { color } else { mix(color, rgb(255, 255, 255), 0.15) }, rgb(255, 255, 255)) };
         let tx = badge.right + p(14);
         let right_edge = r.right - p(30);
         let pill = (v == TopbarView::Island).then(|| {

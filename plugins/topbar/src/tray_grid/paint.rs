@@ -26,22 +26,22 @@ pub(crate) unsafe fn paint_system_h(dc: HDC, l: &Layout, hot: i32, top: i32, bot
     }
     if lw > 0 {
         SelectObject(dc, f_bold);
-        paint_language(dc, cell(tb.left, lw), pal().text);
+        paint_language(dc, cell(tb.left, lw), bar_ink());
     }
     let themed = opt(Opt::SystemIcons) != 0;
     let icon_side = glyph_px_for_dpi(display_scale(), g.icon);
     let mut x = tb.left + lw;
     if nw > 0 {
-        if !(themed && crate::status::themes::network(dc, x + nw / 2, mid, icon_side, pal().text)) {
+        if !(themed && crate::status::themes::network(dc, x + nw / 2, mid, icon_side, bar_ink())) {
             let (ng, nc) = net_glyph(net());
-            ink_glyph(dc, ng, cell(x, nw), nc.unwrap_or(pal().text));
+            ink_glyph(dc, ng, cell(x, nw), nc.unwrap_or(bar_ink()));
         }
         x += nw;
     }
     if vw > 0 {
-        if !(themed && crate::status::themes::speaker(dc, x + vw / 2, mid, icon_side, pal().text)) {
+        if !(themed && crate::status::themes::speaker(dc, x + vw / 2, mid, icon_side, bar_ink())) {
             let (vol, muted) = VOL.get();
-            ink_glyph(dc, vol_glyph(vol, muted), cell(x, vw), if muted { BAD } else { pal().text });
+            ink_glyph(dc, vol_glyph(vol, muted), cell(x, vw), if muted { BAD } else { bar_ink() });
         }
         x += vw;
     }
@@ -49,20 +49,20 @@ pub(crate) unsafe fn paint_system_h(dc: HDC, l: &Layout, hot: i32, top: i32, bot
     let gap_px = sc(g.gap);
     let pct_px = sc(g.pct);
     if pct >= 0 {
-        let col = battery_color(pct, ac, SAVER.load(Relaxed), pal().text);
+        let col = battery_color(pct, ac, SAVER.load(Relaxed), bar_ink());
         if !(themed && crate::status::themes::battery(dc, x + slot_px / 2, mid, icon_side, col)) {
             ink_glyph(dc, bat_glyph(pct, ac), cell(x, slot_px), col);
         }
         if opt(Opt::NoBatteryPct) == 0 {
             SelectObject(dc, f_txt);
-            ink_text(dc, &format!("{pct}%"), cell(x + slot_px + gap_px, pct_px), pal().text, DT_LEFT);
+            ink_text(dc, &format!("{pct}%"), cell(x + slot_px + gap_px, pct_px), bar_ink(), DT_LEFT);
         }
         x += sc(g.bat);
     }
     for d in devs {
-        ink_glyph(dc, d.glyph, cell(x, slot_px), pal().text);
+        ink_glyph(dc, d.glyph, cell(x, slot_px), bar_ink());
         SelectObject(dc, f_txt);
-        ink_text(dc, &format!("{}%", d.pct), cell(x + slot_px + gap_px, pct_px), if d.pct <= 15 { BAD } else { pal().text }, DT_LEFT);
+        ink_text(dc, &format!("{}%", d.pct), cell(x + slot_px + gap_px, pct_px), if d.pct <= 15 { BAD } else { bar_ink() }, DT_LEFT);
         x += sc(g.dev);
     }
 }
@@ -90,34 +90,34 @@ pub(crate) unsafe fn paint_system_v(dc: HDC, sys: (i32, i32), hot: i32, lft: i32
     }
     if lw > 0 {
         SelectObject(dc, f_bold);
-        paint_language(dc, cell(sys.0, lw), pal().text);
+        paint_language(dc, cell(sys.0, lw), bar_ink());
     }
     let themed = opt(Opt::SystemIcons) != 0;
     let icon_side = glyph_px_for_dpi(display_scale(), g.icon);
     let mut y = sys.0 + lw;
     if nw > 0 {
-        if !(themed && crate::status::themes::network(dc, cx, y + nw / 2, icon_side, pal().text)) {
+        if !(themed && crate::status::themes::network(dc, cx, y + nw / 2, icon_side, bar_ink())) {
             let (ng, nc) = net_glyph(net());
-            ink_glyph(dc, ng, cell(y, nw), nc.unwrap_or(pal().text));
+            ink_glyph(dc, ng, cell(y, nw), nc.unwrap_or(bar_ink()));
         }
         y += nw;
     }
     if vw > 0 {
-        if !(themed && crate::status::themes::speaker(dc, cx, y + vw / 2, icon_side, pal().text)) {
+        if !(themed && crate::status::themes::speaker(dc, cx, y + vw / 2, icon_side, bar_ink())) {
             let (vol, muted) = VOL.get();
-            ink_glyph(dc, vol_glyph(vol, muted), cell(y, vw), if muted { BAD } else { pal().text });
+            ink_glyph(dc, vol_glyph(vol, muted), cell(y, vw), if muted { BAD } else { bar_ink() });
         }
         y += vw;
     }
     if pct >= 0 {
         let slot_px = sc(g.slot);
-        let col = battery_color(pct, ac, SAVER.load(Relaxed), pal().text);
+        let col = battery_color(pct, ac, SAVER.load(Relaxed), bar_ink());
         if !(themed && crate::status::themes::battery(dc, cx, y + slot_px / 2, icon_side, col)) {
             ink_glyph(dc, bat_glyph(pct, ac), cell(y, slot_px), col);
         }
         if opt(Opt::NoBatteryPct) == 0 {
             SelectObject(dc, f_small);
-            ink_text(dc, &format!("{pct}%"), cell(y + slot_px, sc(VERT_BAT_PCT_H)), pal().text, DT_CENTER);
+            ink_text(dc, &format!("{pct}%"), cell(y + slot_px, sc(VERT_BAT_PCT_H)), bar_ink(), DT_CENTER);
         }
     }
 }

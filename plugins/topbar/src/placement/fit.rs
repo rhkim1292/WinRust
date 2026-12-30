@@ -81,7 +81,12 @@ pub(crate) unsafe fn keep_maximized_clear_of_bar(w: HWND) {
         }
         let rect = |r: RECT| [r.left, r.top, r.right, r.bottom];
         let screen = rect(mi.rcMonitor);
-        let work = appbar::clear(screen, own_work(screen));
+        let work = if screen == BAR_SCREEN.get() {
+            let (l, t, r, b) = BAR_WORK.get();
+            [l, t, r, b]
+        } else {
+            second::reserved_work_area(screen)?
+        };
         if work == screen || work[0] >= work[2] || work[1] >= work[3] {
             return None;
         }

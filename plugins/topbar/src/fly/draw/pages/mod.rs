@@ -38,5 +38,5 @@ unsafe fn detail_switch(dc: HDC, sw: RECT, card: u32, on: bool, id: i32) {
     let kr = swh / 2 - sc(2);
     let kx = sw.left + swh / 2 + ((sw.right - sw.left - swh) as f32 * ts) as i32;
     let ky = (sw.top + sw.bottom) / 2;
-    fill(dc, RECT { left: kx - kr, top: ky - kr, right: kx + kr, bottom: ky + kr }, rgb(255, 255, 255), 2 * kr);
+    fill(dc, RECT { left: kx - kr, top: ky - kr, right: kx + kr, bottom: ky + kr }, mix(rgb(255, 255, 255), on_accent(), ts), 2 * kr);
 }

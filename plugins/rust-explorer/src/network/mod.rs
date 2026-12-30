@@ -9,11 +9,6 @@ mod device_menu;
 mod discover;
 pub(crate) use device_menu::device_menu;
 
-/// The place's address. Joined with a computer's name it is that computer's own: `\\` + `NAS` = `\\NAS`.
-pub(crate) const PLACE: &str = r"\\";
-/// The same place for the shell.
-const SHELL_PLACE: &str = "shell:NetworkPlacesFolder";
-
 /// `host`: it shares files, as `\\host`. `id`: the shell's own entry, which opens the device's page (empty: none).
 #[derive(Clone, Debug, PartialEq)]
 struct Device { name: String, host: Option<String>, id: Vec<u8>, icon: i32 }
@@ -26,20 +21,10 @@ thread_local! {
     static SEARCH: Cell<Option<u32>> = const { Cell::new(None) }; // the navigation the running search belongs to
 }
 
-pub(crate) fn is_network(p: &Path) -> bool { p.as_os_str() == PLACE }
-/// This PC and Network: their rows are no files, so nothing is pasted, made, renamed or dropped there.
-pub(crate) fn no_folder(p: &Path) -> bool { this_pc(p) || is_network(p) }
 /// The list shows the devices. Painting asks too, so a borrowed ST is no error.
 pub(crate) fn here() -> bool { !ui::searching() && ST.with(|c| c.try_borrow().is_ok_and(|st| is_network(&st.dir))) }
-/// The place as it can be typed in the address bar.
-pub(crate) fn is_address(text: &str) -> bool { matches!(text, PLACE | "//") || text.eq_ignore_ascii_case(SHELL_PLACE) || text.to_lowercase() == label().to_lowercase() }
-/// `dir` in a form the shell can parse without asking the network.
-pub(crate) fn for_shell(dir: &Path) -> &Path { if is_network(dir) { Path::new(SHELL_PLACE) } else { dir } }
-
 /// A search is under way for the place on screen.
 pub(crate) fn searching() -> bool { SEARCH.get().is_some_and(|request| wm::NETWORK_NAV.is_live(request)) }
-
-pub(crate) fn label() -> &'static str { t!("Сеть", "Network", ar: "الشبكة", ja: "ネットワーク", pt: "Rede", zh: "网络", cs: "Síť", es: "Red", de: "Netzwerk", fr: "Réseau", tr: "Ağ", tw: "網路", ko: "네트워크", uk: "Мережа") }
 
 /// What the list says in place of rows, and the status line while searching.
 pub(crate) fn state_text() -> &'static str {
@@ -66,7 +51,7 @@ pub(crate) fn rows() -> Vec<Row> { DEVICES.with_borrow(|d| rows_from(d, ui::stoc
 fn rows_from(devices: &[Device], server: i32) -> Vec<Row> {
     devices.iter().map(|d| {
         let dir = d.host.is_some();
-        Row { display_date: None, name: d.name.clone(), dir, size: SIZE_UNKNOWN, time: 0, icon: if dir && server >= 0 { server } else { d.icon.max(0) }, thumb: -1, hdr: false, grp: -1 }
+        Row { avail: 0, display_date: None, name: d.name.clone(), dir, size: SIZE_UNKNOWN, time: 0, icon: if dir && server >= 0 { server } else { d.icon.max(0) }, thumb: -1, hdr: false, grp: -1 }
     }).collect()
 }
 
@@ -102,12 +87,12 @@ fn show(h: HWND) {
             v.push(exact::row_path(&st.dir, &r.name));
         }
     });
-    load_rows(h, PLACE.into(), None, rows, true);
+    load_rows(h, NETWORK.into(), None, rows, true);
     unsafe { set_selection(&picked, false) };
 }
 
 fn device(name: &str) -> Option<Device> { DEVICES.with_borrow(|d| d.iter().find(|d| d.name == name).cloned()) }
-fn server_path(host: &str) -> PathBuf { Path::new(PLACE).join(host) }
+fn server_path(host: &str) -> PathBuf { format!(r"\\{host}").into() }
 
 /// Enter or a double click on the row `name`: a server shows its shares, asking for a login when it wants one.
 /// Opens the device of row `i`.
@@ -137,20 +122,10 @@ mod tests {
     #[test]
     fn a_server_row_leads_to_its_address() {
         assert_eq!(server_path("NAS").as_os_str(), r"\\NAS");
-        assert_eq!(exact::row_path(Path::new(PLACE), "NAS").as_os_str(), r"\\NAS");
+        assert_eq!(exact::row_path(Path::new(NETWORK), "NAS"), server_path("NAS"));
         assert_eq!(unc_server(&server_path("NAS")).as_deref(), Some("NAS"));
-        assert_eq!(unc_server(Path::new(PLACE)), None);
-        assert!(!Path::new(PLACE).is_absolute()); // so no terminal, shortcut or label is offered for it
-        assert_eq!(up_target(Path::new(PLACE)), Some(PathBuf::from(THIS_PC)));
-    }
-
-    #[test]
-    fn the_place_is_known_by_its_addresses_only() {
-        for yes in [r"\\", "//", "сеть", "Shell:NetworkPlacesFolder"] { assert!(is_address(yes), "{yes}"); }
-        for no in ["", r"\", r"\\nas", "C:\\", "network.txt"] { assert!(!is_address(no), "{no}"); }
-        assert!(is_network(Path::new(PLACE)) && !is_network(Path::new(r"\\nas")) && !is_network(Path::new(r"\")));
-        assert_eq!(for_shell(Path::new(PLACE)), Path::new(SHELL_PLACE));
-        assert_eq!(for_shell(Path::new(r"C:\a")), Path::new(r"C:\a"));
+        assert_eq!(unc_server(Path::new(NETWORK)), None);
+        assert!(!Path::new(NETWORK).is_absolute()); // so no terminal, shortcut or label is offered for it
     }
 
     #[test]
@@ -158,8 +133,8 @@ mod tests {
         let d = |name: &str, host: Option<&str>| Device { name: name.into(), host: host.map(str::to_string), id: vec![], icon: 4 };
         let rows = rows_from(&[d("NAS", Some("NAS")), d("Hue Bridge", None)], 9);
         assert_eq!(rows.iter().map(|r| (r.name.as_str(), r.dir, r.icon)).collect::<Vec<_>>(), [("NAS", true, 9), ("Hue Bridge", false, 4)]);
-        assert_eq!(type_in(Path::new(PLACE), "NAS", true), "Файловый сервер");
-        assert_eq!(type_in(Path::new(PLACE), "Hue Bridge (192.168.1.20)", false), "Сетевое устройство");
+        assert_eq!(type_in(Path::new(NETWORK), "NAS", true), "Файловый сервер");
+        assert_eq!(type_in(Path::new(NETWORK), "Hue Bridge (192.168.1.20)", false), "Сетевое устройство");
         assert_eq!(type_in(Path::new(r"C:\"), "a.txt", false), "Файл TXT");
     }
 }

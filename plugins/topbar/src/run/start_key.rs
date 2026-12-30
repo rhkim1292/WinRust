@@ -48,7 +48,7 @@ impl Tap {
 }
 
 unsafe fn open() {
-    PostMessageW(BAR.load(Relaxed) as HWND, WIN_START, 0, 0);
+    PostMessageW(BAR.load(Relaxed) as HWND, WIN_START, 2, 0);
 }
 
 pub(super) unsafe fn cancel_pending() {

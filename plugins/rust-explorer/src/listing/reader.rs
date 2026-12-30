@@ -81,7 +81,6 @@ pub(crate) fn go(h: HWND, dir: PathBuf) { go_then(h, dir, || ()); }
 pub(crate) fn go_then(h: HWND, dir: PathBuf, then: impl FnOnce() + 'static) {
     crate::edits::close_if_inactive();
     let dir = folder_path::normalize(dir);
-    if is_network(&dir) { return front(h, dir, Box::new(then)); } // Windows looks for computers for seconds: the page says so meanwhile
     let here = |then: Box<dyn FnOnce()>| { load(h, dir.clone()); if cur_dir() == dir { then(); } };
     if ui_only(&dir) || dir == cur_dir() { return here(Box::new(then)); }
     if open(h, To::Here { trail: NAV.load(Relaxed) }, dir.clone(), Box::new(then)).is_err() { here(Box::new(|| ())); } // no thread to be had

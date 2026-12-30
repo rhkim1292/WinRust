@@ -123,7 +123,7 @@ pub(super) unsafe fn paint_rot_clock(dc: HDC, cb: RECT, f_bold: HFONT) {
     let prev = GetCurrentObject(dc, OBJ_FONT as u32);
     SelectObject(dc, font);
     SetBkMode(dc, TRANSPARENT as i32);
-    SetTextColor(dc, pal().text);
+    SetTextColor(dc, bar_ink());
     let x = if left { cb.right - sc(1) } else { cb.left + sc(1) };
     let y = if left { cb.top + (avail_h + w) / 2 } else { cb.top + (avail_h - w) / 2 };
     let wide: Vec<u16> = line.encode_utf16().collect();

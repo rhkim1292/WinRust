@@ -245,7 +245,7 @@ mod tests {
             let (instance,class)=(GetModuleHandleW(null()),w("PickerScaleTest"));
             RegisterClassW(&WNDCLASSW { lpfnWndProc:Some(wnd),hInstance:instance,lpszClassName:class.as_ptr(),..Default::default() });
             let h=CreateWindowExW(0,class.as_ptr(),null(),WS_POPUP,0,0,860,570,null_mut(),null_mut(),instance,null());
-            let view=View { dpi:Cell::new(96),fonts:Cell::new(fonts(96)),surface:CreateSolidBrush(0),rows:RefCell::default(),visible:RefCell::default() };
+            let view=View { dpi:Cell::new(96),fonts:Cell::new(fonts(96)),surface:CreateSolidBrush(0),rows:RefCell::default(),visible:RefCell::default(),focus:Cell::new(null_mut()) };
             SetWindowLongPtrW(h,GWLP_USERDATA,&view as *const _ as _);
             assert!(controls(h,&view,&[("All","*.*")]));
             // the list's left edge in the window, the height of its rows, and whether every control has the font in use

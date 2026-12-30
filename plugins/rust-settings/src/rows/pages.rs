@@ -219,6 +219,7 @@ mod tests {
             pos(|r| matches!(r, Row::Cycle(_, _, Op::Look(10)))),
             pos(|r| matches!(r, Row::Hint(inner, _) if matches!(inner.as_ref(), Row::Cycle(_, _, Op::Look(8))))),
             pos(|r| matches!(r, Row::Hint(inner, _) if matches!(inner.as_ref(), Row::Cycle(_, _, Op::Look(9))))),
+            pos(|r| matches!(r, Row::Hint(inner, _) if matches!(inner.as_ref(), Row::Cycle(_, _, Op::Look(11))))),
             pos(|r| matches!(r, Row::Switch(_, _, Op::BarFlag(_)))),
             pos(|r| matches!(r, Row::Hint(inner, _) if matches!(inner.as_ref(), Row::Switch(_, _, Op::MiniButton)))),
             pos(|r| matches!(r, Row::Switch(_, _, Op::StartList))),

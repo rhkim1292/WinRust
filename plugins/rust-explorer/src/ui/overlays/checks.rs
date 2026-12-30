@@ -35,7 +35,7 @@ pub(crate) fn row_box(left: i32, pill: RECT) -> RECT {
 
 /// The box of item `i` in `list`, in any view; None = it has none.
 unsafe fn of(list: HWND, i: usize, cr: RECT) -> Option<RECT> {
-    let file = ST.with(|c| c.try_borrow().is_ok_and(|st| (!this_pc(&st.dir) || searching()) && st.rows.get(i).is_some_and(|r| !r.hdr)));
+    let file = ST.with(|c| c.try_borrow().is_ok_and(|st| (!(this_pc(&st.dir) || is_network(&st.dir)) || searching()) && st.rows.get(i).is_some_and(|r| !r.hdr)));
     if !on() || !file { return None; }
     if custom_rows(list) {
         let mut r = RECT { left: LVIR_BOUNDS as i32, ..std::mem::zeroed() };
@@ -49,7 +49,7 @@ unsafe fn of(list: HWND, i: usize, cr: RECT) -> Option<RECT> {
 
 /// The box over the whole list, in the header `r` of the Name column; None = the list has no boxes.
 pub(crate) fn all_box(r: RECT) -> Option<RECT> {
-    let files = ST.with(|c| c.try_borrow().is_ok_and(|st| !this_pc(&st.dir) || searching()));
+    let files = ST.with(|c| c.try_borrow().is_ok_and(|st| !(this_pc(&st.dir) || is_network(&st.dir)) || searching()));
     (on() && files).then(|| row_box(r.left, r))
 }
 

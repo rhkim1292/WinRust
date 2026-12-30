@@ -6,6 +6,8 @@ mod elevate;
 mod labels;
 
 pub(super) const WM_DRIVES: u32 = WM_APP + 14;
+const MARGIN: i32 = 8; // around the notice, which is as high as the line of keys
+pub(super) const NOTICE_H: i32 = FOOT_H + MARGIN;
 
 struct Update {
     report: coverage::Report,
@@ -17,20 +19,21 @@ struct Update {
 static UPDATE: std::sync::Mutex<Option<Update>> = std::sync::Mutex::new(None);
 
 pub(super) fn visible(s: &St) -> bool {
-    !s.checking_drives && !s.missing.is_empty() && !s.text.is_empty() && !s.run && s.rename.is_none() && s.menu.is_none() && s.purge.is_none()
+    !s.checking_drives && !s.missing.is_empty() && !s.text.is_empty() && !s.run && s.rename.is_none() && s.purge.is_none()
 }
 
 /// On short work areas scroll the results, keeping the action inside the card even at high DPI.
 pub(super) fn rows(s: &St) -> usize {
-    if !visible(s) || s.room <= 0 { return MAX_ROWS; }
-    let fixed = history_h(s) + INPUT_H + 2 * (PAD + FOOT_H);
-    (((s.room as f32 / s.scale) as i32 - fixed) / ROW_H).clamp(1, MAX_ROWS as i32) as usize
+    let k = look();
+    if !visible(s) || s.room <= 0 { return k.max_rows; }
+    let fixed = history_h(s) + k.rows_top() + foot_h(s) + NOTICE_H;
+    (((s.room as f32 / s.scale) as i32 - fixed) / k.row_h).clamp(1, k.max_rows as i32) as usize
 }
 
 fn rect(s: &St) -> RECT {
     let p = |v: i32| (s.scale * v as f32).round() as i32;
-    let bottom = target_height(s).round() as i32 - p(PAD);
-    RECT { left: p(PAD), top: bottom - p(FOOT_H), right: p(W - PAD), bottom }
+    let bottom = target_height(s).round() as i32 - p(MARGIN);
+    RECT { left: p(MARGIN), top: bottom - p(FOOT_H), right: p(look().width - MARGIN), bottom }
 }
 
 pub(super) fn notice(s: &St) -> Option<(RECT, String)> {
@@ -44,7 +47,7 @@ pub(super) fn notice(s: &St) -> Option<(RECT, String)> {
 }
 
 pub(super) unsafe fn key(h: HWND, vk: u32) -> bool {
-    if !st(|s| visible(s) && s.ta > 0.0 && !s.busy && !s.needs_install) || !cached(Action::SearchIndex).matches(current_mods(), vk) {
+    if !st(|s| visible(s) && s.menu.is_none() && s.ta > 0.0 && !s.busy && !s.needs_install) || !cached(Action::SearchIndex).matches(current_mods(), vk) {
         return false;
     }
     choose(h);
@@ -164,11 +167,12 @@ mod tests {
 
     #[test]
     fn drive_action_is_below_the_rows_and_keeps_the_selection() {
-        for count in [0, 1, MAX_ROWS, MAX_ROWS + 20] {
+        let k = look();
+        for count in [0, 1, k.max_rows, k.max_rows + 20] {
             let s = St { scale: 1.25, text: vec![88], results: vec!["example".into(); count], missing: vec!['D', 'E'], ..St::default() };
             let (r, line) = notice(&s).unwrap();
             assert!(line.contains("D:, E:"));
-            assert!(r.top >= ((INPUT_H + PAD + ROW_H * count.clamp(1, MAX_ROWS) as i32) as f32 * s.scale) as i32);
+            assert!(r.top >= ((k.rows_top() + k.row_h * count.clamp(1, k.max_rows) as i32) as f32 * s.scale) as i32);
             assert!(r.bottom < target_height(&s) as i32);
             assert_eq!(s.results.len(), count);
         }

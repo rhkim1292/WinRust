@@ -21,7 +21,7 @@ use local::{local_search_note, walk_local_search};
 use local::{Listed, scan_dir, wide_path};
 #[cfg(test)]
 pub(super) use local::{flip_layout, local_search};
-pub(crate) use lan::{computers, is_network, is_network_address, no_folder};
+pub(crate) use lan::{is_network, is_network_address, no_folder};
 pub(super) use net::{clear_shares, map_drive_dialog, net_connect, net_list_shares, shares_of_cached, unc_root_server, unc_server, unc_share};
 pub(crate) use recent::{Recent, home_recent_rows, opened_label, recent_allowed, recent_answered, recent_label, remote, show_recent};
 pub(crate) use scope::{SearchScope, drive_of, effective_scope, is_drive_root, next_scope, scope_chip_label, search_hint};

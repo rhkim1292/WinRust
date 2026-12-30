@@ -162,7 +162,7 @@ pub(crate) unsafe fn draw_link_arrows_for(list: HWND, dc: HDC, cr: RECT, clip: R
     for &i in items {
         let Some((dir, name, link, path, has_picture)) = ST.with(|c| c.try_borrow().ok().and_then(|st| {
             let r = st.rows.get(i)?;
-            if r.hdr || (this_pc(&st.dir) && !searching()) { return None; }
+            if r.hdr || ((this_pc(&st.dir) || is_network(&st.dir)) && !searching()) { return None; }
             let thumbs = st.thumbs && !viewmode::compact_icon() && !icons_only::on();
             Some((st.dir.clone(), r.name.clone(), crate::desk_arrow::is_shortcut_name(&r.name), crate::exact::row_path(&st.dir, &r.name), thumbs && r.thumb >= 0))
         })) else { continue; };

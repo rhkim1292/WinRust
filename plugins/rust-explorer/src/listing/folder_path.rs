@@ -2,6 +2,7 @@ use std::{ffi::OsString, os::windows::ffi::{OsStrExt, OsStringExt}, path::PathBu
 
 /// `read_dir` accepts forward slashes, but the shell needs backslashes in paths built from this folder (#1657).
 pub(super) fn normalize(dir: PathBuf) -> PathBuf {
+    if dir.as_os_str() == r"\\" || dir.as_os_str() == "//" { return crate::NETWORK.into(); } // a tab saved before Network had an address
     if !dir.as_os_str().as_encoded_bytes().contains(&b'/') { return dir; }
     let wide: Vec<u16> = dir.as_os_str().encode_wide().map(|c| if c == b'/' as u16 { b'\\' as u16 } else { c }).collect();
     OsString::from_wide(&wide).into()
@@ -21,6 +22,12 @@ mod tests {
 
     #[test]
     fn unc_path_keeps_both_leading_separators() { check("//server/share/x", r"\\server\share\x"); }
+
+    #[test]
+    fn a_server_without_a_name_is_the_network_page() {
+        check(r"\\", crate::NETWORK);
+        check("//", crate::NETWORK);
+    }
 
     #[test]
     fn mixed_separators() { check(r"C:\a/b", r"C:\a\b"); }

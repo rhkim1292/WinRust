@@ -26,8 +26,14 @@ pub(super) struct AppBarRegistry {
     autohide: Vec<([i32; 4], u32, isize)>,
 }
 
+/// On the bar, with a procedure of its own. A bar that registers again (YASB, on TaskbarCreated) gives its strip up and
+/// claims it back within a few ms: waiting for the end of that keeps the windows from jumping.
+const SETTLE_TIMER: usize = 0x4142;
+const SETTLE_MS: u32 = 150;
+
 thread_local! {
     static REGISTRY: RefCell<AppBarRegistry> = RefCell::new(AppBarRegistry::default());
+    static FREED: RefCell<Vec<[i32; 4]>> = const { RefCell::new(Vec::new()) }; // monitors whose work area follows when SETTLE_TIMER ends
 }
 
 /// Parses `APPBARMSGDATAV2` in both x64 (`>= 0x40` bytes: 8-byte handle at `0x30`, pid at `0x38`) and
@@ -272,9 +278,35 @@ unsafe fn post_pos_changed(hwnd: isize, cb: u32) { if hwnd != 0 && cb != 0 && Is
 pub(super) unsafe fn appbar_answer(d: &[u8]) -> LRESULT {
     let mut host = LiveHost { apply: Vec::new(), notify: Vec::new() };
     let res = REGISTRY.with_borrow_mut(|reg| answer_with(reg, d, &mut host));
-    for mon in host.apply { placement::apply_appbar_work(mon); }
+    let gave_up = parse_appbar_msg(d).is_some_and(|m| m.message == ABM_REMOVE);
+    for mon in host.apply { if gave_up { free_soon(mon) } else { placement::apply_appbar_work(mon) } }
     for (h, cb) in host.notify { post_pos_changed(h, cb); }
     res
+}
+
+/// Explorer runs beside us (started for Settings) and answers this one. A bar that registered with us before and moves or
+/// leaves now is Explorer's from here on: kept here as well, its old strip would stay reserved for good.
+pub(super) unsafe fn forwarded(d: &[u8]) {
+    let Some(m) = parse_appbar_msg(d).filter(|m| matches!(m.message, ABM_SETPOS | ABM_REMOVE)) else { return };
+    let (mon, notify) = REGISTRY.with_borrow_mut(|reg| reg.remove(m.hwnd));
+    if let Some(mon) = mon { free_soon(mon); }
+    for (h, cb) in notify { post_pos_changed(h, cb); }
+}
+
+/// True between a strip given up and `settled`: the work area is behind on purpose, not drifted.
+pub(crate) fn settling() -> bool { FREED.with_borrow(|f| !f.is_empty()) }
+
+unsafe fn free_soon(mon: [i32; 4]) {
+    let bar = BAR.load(Relaxed) as HWND;
+    if bar.is_null() || SetTimer(bar, SETTLE_TIMER, SETTLE_MS, Some(settled)) == 0 {
+        return placement::apply_appbar_work(mon);
+    }
+    FREED.with_borrow_mut(|f| if !f.contains(&mon) { f.push(mon); });
+}
+
+unsafe extern "system" fn settled(bar: HWND, _: u32, id: usize, _: u32) {
+    KillTimer(bar, id);
+    for mon in FREED.take() { placement::apply_appbar_work(mon); }
 }
 
 pub(crate) fn work_for(mon: [i32; 4], own_work: [i32; 4]) -> [i32; 4] { REGISTRY.with_borrow(|reg| reg.work_for(mon, own_work)) }
