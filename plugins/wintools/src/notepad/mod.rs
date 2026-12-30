@@ -2,13 +2,16 @@
 mod actions;
 #[cfg(test)]
 mod close_tests;
+mod closed;
 mod codec;
 mod context;
 mod conflict;
 mod face;
+mod format;
 mod moves;
 mod place;
 mod print;
+mod replace;
 mod session;
 mod session_store;
 mod state;
@@ -67,14 +70,15 @@ pub fn run(path: Option<PathBuf>) {
     crate::gui::run(h, &[
         ctrl(b'N' as u16, 1), ctrl(b'O' as u16, 2), ctrl(b'S' as u16, 3), ctrl(b'F' as u16, 6), (false, VK_F3, 7), ctrl(b'G' as u16, 26), (false, VK_F5, 27), ctrl(b'A' as u16, 8), ctrl(b'P' as u16, 9),
         ctrl(b'W' as u16, 10), ctrl(b'H' as u16, 13), ctrl(b'Y' as u16, 12), ctrl(VK_OEM_PLUS, 15), ctrl(VK_OEM_MINUS, 16), ctrl(b'0' as u16, 17), ctrl(VK_TAB, 18),
-        ctrl(SHIFT | b'S' as u16, 4), ctrl(SHIFT | VK_TAB, 20),
+        ctrl(SHIFT | b'S' as u16, 4), ctrl(SHIFT | b'T' as u16, 29), ctrl(SHIFT | VK_TAB, 20),
     ]);
 }
 
 
 #[cfg(test)]
 mod tests {
-    use super::codec::{Enc, decode, encode, mostly_lf, nul_preview, place_after, replace_all};
+    use super::codec::{Enc, decode, encode, mostly_lf, nul_preview};
+    use super::replace::Plan;
     use super::conflict::{Change, diff};
     use super::place::walk;
     use super::state::Doc;
@@ -153,7 +157,7 @@ mod tests {
         // The same disk-read guard and atomic writer as save(false), with a Cancel
         // response to the conflict dialog instead of opening an interactive window.
         let save = |path: &std::path::Path| -> io::Result<bool> {
-            if read_before_save(path)?.is_some_and(|disk| disk != b"base") {
+            if read_before_save(path, Some(b"base"))?.is_some_and(|disk| disk != b"base") {
                 return Ok(false);
             }
             write_atomic(path, b"my edit")?;
@@ -214,6 +218,16 @@ mod tests {
         assert_eq!(show("same", "same"), ["  same"]);
         assert_eq!(show("a\nb", "a"), ["  a", "- b"]);
         assert_eq!(diff(&"x\n".repeat(3000), &"y\n".repeat(3000)), None);
+    }
+
+    fn replace_all(text: &str, needle: &str, with: &str, case: bool) -> (String, usize) {
+        let plan = Plan::new(text, needle, with, case).unwrap();
+        let (out, _) = plan.build(0).unwrap();
+        (String::from_utf16(&out[..out.len() - 1]).unwrap(), plan.count)
+    }
+
+    fn place_after(text: &str, at: usize, needle: &str, with: &str, case: bool) -> usize {
+        Plan::new(text, needle, with, case).unwrap().build(at).unwrap().1
     }
 
     #[test]

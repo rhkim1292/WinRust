@@ -7,16 +7,17 @@ pub(crate) fn view(s: &St) -> View {
         scale: s.scale,
         fonts: s.fonts,
         text: s.text.clone(),
-        rows: s.results.iter().enumerate().skip(s.top).take(k.max_rows).map(|(i, p)| {
+        rows: s.results.iter().enumerate().skip(s.top).take(drives::rows(s)).map(|(i, p)| {
             let (a, mut b) = if s.run { run_labels(p, s.run_src.get(i).copied()) } else { labels(p) };
             if !s.run && winrust_common::search::is_pinned(&s.pins, p) {
-                b = format!("{}  \u{00B7}  {b}", winrust_common::t!("Закреплено", "Pinned", ar: "المثبتة", ja: "ピン留め済み", pt: "Fixado", zh: "已置顶", es: "Fijado", de: "Angeheftet", fr: "Épinglé", tr: "Sabitlendi", tw: "已置頂", ko: "고정됨", uk: "Закріплено"));
+                b = format!("{}  \u{00B7}  {b}", winrust_common::t!("Закреплено", "Pinned", ar: "المثبتة", ja: "ピン留め済み", pt: "Fixado", zh: "已置顶", es: "Fijado", de: "Angeheftet", fr: "Épinglé", tr: "Sabitlendi", tw: "已置頂", ko: "고정됨", uk: "Закріплено", pl: "Przypięte"));
             }
             (a, b, s.icons.get(p).copied().unwrap_or(0), quick::split(p).map_or(String::new(), |q| q.2.to_string()))
         }).collect(),
         total: s.results.len(),
         top: s.top,
         sel: s.sel.saturating_sub(s.top),
+        notice: drives::notice(s),
         sel_f: s.sel_f,
         caret: s.caret,
         cursor: s.cursor(),
@@ -45,16 +46,19 @@ pub(crate) unsafe fn buffered(h: HWND, draw: impl FnOnce(HDC, i32, i32)) {
     let mut rc: RECT = zeroed();
     GetClientRect(h, &mut rc);
     let (w, hgt) = (rc.right, rc.bottom);
-    let mem = CreateCompatibleDC(dc);
-    let bmp = CreateCompatibleBitmap(dc, w, hgt);
-    let old = SelectObject(mem, bmp);
+    let mem = FRAME.with(|f| f.get(dc, w, hgt));
+    if mem.is_null() {
+        EndPaint(h, &ps);
+        return;
+    }
     draw(mem, w, hgt);
-    BitBlt(dc, 0, 0, w, hgt, mem, 0, 0, SRCCOPY);
-    SelectObject(mem, old);
-    DeleteObject(bmp);
-    DeleteDC(mem);
+    FRAME.with(|f| f.show(dc, &rc));
     EndPaint(h, &ps);
 }
+
+// The card animates its height and selection: reuse one offscreen picture, for the menu's window too, instead of making a window-sized
+// bitmap for every frame of a fade or a glide.
+thread_local!(static FRAME: winrust_common::backbuf::BackBuffer = const { winrust_common::backbuf::BackBuffer::new() });
 
 pub(crate) unsafe fn fill(dc: HDC, l: i32, t: i32, r: i32, b: i32, c: Rgb) {
     let br = CreateSolidBrush(rgb(c));
@@ -84,10 +88,18 @@ pub(crate) unsafe fn shape(g: *mut GpGraphics, x: f32, y: f32, w: f32, h: f32, r
 }
 
 pub(crate) unsafe fn text(dc: HDC, font: isize, c: Rgb, mut r: RECT, s: &str, flags: u32) {
-    let w: Vec<u16> = s.encode_utf16().collect();
+    let color = rgb(c); // COLORREF 0x00BBGGRR, the convention dwrite::draw_text expects
     let old = SelectObject(dc, font as _);
-    SetTextColor(dc, rgb(c));
-    DrawTextW(dc, w.as_ptr(), w.len() as i32, &mut r, flags | DT_NOPREFIX);
+    SetTextColor(dc, color);
+    if flags & DT_PATH_ELLIPSIS == 0 {
+        // DirectWrite rasterises CJK variable fonts (Noto Serif SC VF) with proper AA and weight;
+        // draw_text falls back to GDI DrawTextW itself if Direct2D/DirectWrite is unavailable.
+        winrust_common::dwrite::draw_text(dc, s, r, color, flags | DT_NOPREFIX);
+    } else {
+        // DT_PATH_ELLIPSIS is a GDI-only flag: keep the original DrawTextW path for those lines.
+        let w: Vec<u16> = s.encode_utf16().collect();
+        DrawTextW(dc, w.as_ptr(), w.len() as i32, &mut r, flags | DT_NOPREFIX);
+    }
     SelectObject(dc, old);
 }
 
@@ -128,7 +140,13 @@ pub(crate) unsafe fn draw(dc: HDC, w: i32, hgt: i32, v: &View) {
             shape(g, w as f32 - (k.row_right as f32 / 2.0 + 1.5) * s, rows_top as f32 + at, 3.0 * s, len, k.round(1.5 * s), k.scrollbar);
         }
     }
+    if let Some((r, _)) = &v.notice {
+        shape(g, r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32, k.round(8.0 * s), k.selected);
+    }
     GdipDeleteGraphics(g);
+    if let Some((r, label)) = &v.notice {
+        text(dc, v.fonts[F_PATH], k.text, RECT { left: r.left + p(16), right: r.right - p(16), ..*r }, label, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    }
 
     // input row
     for (i, item) in v.history.iter().enumerate() {
@@ -150,7 +168,7 @@ pub(crate) unsafe fn draw(dc: HDC, w: i32, hgt: i32, v: &View) {
     }
     let shown = String::from_utf16_lossy(&v.text);
     if v.text.is_empty() {
-        let hint = if let Some(own) = k.placeholder_text.as_deref().filter(|_| !v.run) { own } else if v.run { winrust_common::t!("Программа, папка, документ или сайт", "Type a program, folder, document or website", ja: "プログラム、フォルダー、ドキュメント、Web サイトを入力", pt: "Digite um programa, pasta, documento ou site", zh: "键入程序、文件夹、文档或网站", es: "Escribe un programa, carpeta, documento o sitio web", de: "Programm, Ordner, Dokument oder Website eingeben", fr: "Saisissez le nom d’un programme, dossier, document ou site web", tr: "Program, klasör, belge veya web sitesi yaz", tw: "輸入程式、資料夾、文件或網站", ko: "프로그램, 폴더, 문서 또는 웹사이트 입력", uk: "Програма, тека, документ або сайт", ar: "اكتب برنامجًا أو مجلدًا أو مستندًا أو موقعًا إلكترونيًا") } else { winrust_common::t!("Файлы, приложения, команды  ·  mods — магазин модов", "Files, apps, commands  ·  mods opens the mod store", ja: "ファイル、アプリ、コマンド  ·  mods で MOD ストア", pt: "Arquivos, apps, comandos  ·  mods abre a loja de mods", zh: "文件、应用、命令  ·  输入 mods 打开模组商店", es: "Archivos, apps, comandos  ·  «mods» abre la tienda de mods", de: "Dateien, Apps, Befehle  ·  mods öffnet den Mod-Store", fr: "Fichiers, applications, commandes · « mods » ouvre la boutique de mods", tr: "Dosyalar, uygulamalar, komutlar · mod mağazası için mods yazın", tw: "檔案、應用程式、命令  ·  輸入 mods 開啟模組商店", ko: "파일, 앱, 명령어 · mods 입력 시 모드 스토어 열기", uk: "Файли, програми, команди  ·  mods — магазин модів", ar: "الملفات والتطبيقات والأوامر  ·  يفتح mods متجر الإضافات") };
+        let hint = if let Some(own) = k.placeholder_text.as_deref().filter(|_| !v.run) { own } else if v.run { winrust_common::t!("Программа, папка, документ или сайт", "Type a program, folder, document or website", ja: "プログラム、フォルダー、ドキュメント、Web サイトを入力", pt: "Digite um programa, pasta, documento ou site", zh: "键入程序、文件夹、文档或网站", es: "Escribe un programa, carpeta, documento o sitio web", de: "Programm, Ordner, Dokument oder Website eingeben", fr: "Saisissez le nom d’un programme, dossier, document ou site web", tr: "Program, klasör, belge veya web sitesi yaz", tw: "輸入程式、資料夾、文件或網站", ko: "프로그램, 폴더, 문서 또는 웹사이트 입력", uk: "Програма, тека, документ або сайт", ar: "اكتب برنامجًا أو مجلدًا أو مستندًا أو موقعًا إلكترونيًا", pl: "Wpisz program, folder, dokument lub stronę") } else { winrust_common::t!("Файлы, приложения, команды  ·  mods — магазин модов", "Files, apps, commands  ·  mods opens the mod store", ja: "ファイル、アプリ、コマンド  ·  mods で MOD ストア", pt: "Arquivos, apps, comandos  ·  mods abre a loja de mods", zh: "文件、应用、命令  ·  输入 mods 打开模组商店", es: "Archivos, apps, comandos  ·  «mods» abre la tienda de mods", de: "Dateien, Apps, Befehle  ·  mods öffnet den Mod-Store", fr: "Fichiers, applications, commandes · « mods » ouvre la boutique de mods", tr: "Dosyalar, uygulamalar, komutlar · mod mağazası için mods yazın", tw: "檔案、應用程式、命令  ·  輸入 mods 開啟模組商店", ko: "파일, 앱, 명령어 · mods 입력 시 모드 스토어 열기", uk: "Файли, програми, команди  ·  mods — магазин модів", ar: "الملفات والتطبيقات والأوامر  ·  يفتح mods متجر الإضافات", pl: "Pliki, aplikacje, polecenia  ·  mods otwiera sklep z modami") };
         text(dc, v.fonts[F_INPUT], k.placeholder, area, hint, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
     } else {
         let widths = editor::positions(dc, v.fonts[F_INPUT], &v.text);
@@ -167,7 +185,18 @@ pub(crate) unsafe fn draw(dc: HDC, w: i32, hgt: i32, v: &View) {
                 k.marked,
             );
         }
-        text(dc, v.fonts[F_INPUT], k.input, RECT { left: origin, ..area }, &shown, DT_SINGLELINE | DT_VCENTER | DT_NOCLIP);
+        // BindDC does not reliably honour GDI IntersectClipRect, so clip to `area` explicitly
+        // when the scrolled input starts left of the visible field.
+        let old_font = SelectObject(dc, v.fonts[F_INPUT] as _);
+        let _ = winrust_common::dwrite::draw_text_clipped(
+            dc,
+            &shown,
+            RECT { left: origin, ..area },
+            area,
+            rgb(k.input),
+            DT_SINGLELINE | DT_VCENTER | DT_NOCLIP | DT_NOPREFIX,
+        );
+        SelectObject(dc, old_font);
         if !v.run && !v.renaming {
             let count = completion(&shown);
             if count > 0 {
@@ -175,7 +204,7 @@ pub(crate) unsafe fn draw(dc: HDC, w: i32, hgt: i32, v: &View) {
             }
         }
         if !v.composing.is_empty() {
-            fill(dc, origin + widths[v.composing.start], mid + p(14), origin + widths[v.composing.end], mid + p(15), c_text()); // underlined until confirmed
+            fill(dc, origin + widths[v.composing.start], mid + p(14), origin + widths[v.composing.end], mid + p(15), k.input); // underlined until confirmed
         }
         let at = origin + widths[v.cursor];
         if v.caret && v.range.is_empty() {
@@ -195,7 +224,7 @@ pub(crate) unsafe fn draw(dc: HDC, w: i32, hgt: i32, v: &View) {
     }
     if nrows == 0 {
         if !v.text.is_empty() {
-            text(dc, v.fonts[F_NAME], k.dim, RECT { left: 0, top: rows_top, right: w, bottom: rows_top + row_h as i32 }, winrust_common::t!("Нет результатов", "No results", ar: "لا توجد نتائج", ja: "結果なし", pt: "Nada encontrado", zh: "无结果", es: "Sin resultados", de: "Keine Ergebnisse", fr: "Aucun résultat", tr: "Sonuç yok", tw: "無結果", ko: "검색 결과가 없습니다", uk: "Немає результатів"), DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+            text(dc, v.fonts[F_NAME], k.dim, RECT { left: 0, top: rows_top, right: w, bottom: rows_top + row_h as i32 }, winrust_common::t!("Нет результатов", "No results", ar: "لا توجد نتائج", ja: "結果なし", pt: "Nada encontrado", zh: "无结果", es: "Sin resultados", de: "Keine Ergebnisse", fr: "Aucun résultat", tr: "Sonuç yok", tw: "無結果", ko: "검색 결과가 없습니다", uk: "Немає результатів", pl: "Brak wyników"), DT_SINGLELINE | DT_VCENTER | DT_CENTER);
         }
         return;
     }
@@ -228,17 +257,68 @@ unsafe fn draw_hints(dc: HDC, w: i32, v: &View, foot_y: i32) {
         k.hint,
         RECT { left: p(k.icon_left), top: foot_y + p(4), right: w - p(k.row_right + 14), bottom: foot_y + p(FOOT_H) },
         &if v.run {
-            winrust_common::t!("\u{21B5} выполнить     Ctrl+Shift+\u{21B5} от администратора     Tab дополнить     Esc закрыть", "\u{21B5} run     Ctrl+Shift+\u{21B5} as administrator     Tab complete     Esc close", ar: "↵ تشغيل     Ctrl+Shift+↵ كمسؤول     Tab إكمال     Esc إغلاق", ja: "\u{21B5} 実行     Ctrl+Shift+\u{21B5} 管理者として実行     Tab 補完     Esc 閉じる", pt: "\u{21B5} executar     Ctrl+Shift+\u{21B5} como administrador     Tab completar     Esc fechar", zh: "↵ 运行     Ctrl+Shift+↵ 以管理员身份运行     Tab 补全     Esc 关闭", es: "\u{21B5} ejecutar     Ctrl+Shift+\u{21B5} como administrador     Tab completar     Esc cerrar", de: "↵ ausführen     Strg+Umschalt+↵ als Administrator     Tab vervollständigen     Esc schließen", fr: "↵ exécuter     Ctrl+Shift+↵ en tant qu’administrateur     Tab compléter     Esc fermer", tr: "↵ çalıştır     Ctrl+Shift+↵ yönetici olarak     Tab tamamla     Esc kapat", tw: "↵ 執行     Ctrl+Shift+↵ 以系統管理員身分執行     Tab 自動完成     Esc 關閉", uk: "\u{21B5} виконати     Ctrl+Shift+\u{21B5} від адміністратора     Tab доповнити     Esc закрити").to_string()
+            winrust_common::t!("\u{21B5} выполнить     Ctrl+Shift+\u{21B5} от администратора     Tab дополнить     Esc закрыть", "\u{21B5} run     Ctrl+Shift+\u{21B5} as administrator     Tab complete     Esc close", ar: "↵ تشغيل     Ctrl+Shift+↵ كمسؤول     Tab إكمال     Esc إغلاق", ja: "\u{21B5} 実行     Ctrl+Shift+\u{21B5} 管理者として実行     Tab 補完     Esc 閉じる", pt: "\u{21B5} executar     Ctrl+Shift+\u{21B5} como administrador     Tab completar     Esc fechar", zh: "↵ 运行     Ctrl+Shift+↵ 以管理员身份运行     Tab 补全     Esc 关闭", es: "\u{21B5} ejecutar     Ctrl+Shift+\u{21B5} como administrador     Tab completar     Esc cerrar", de: "↵ ausführen     Strg+Umschalt+↵ als Administrator     Tab vervollständigen     Esc schließen", fr: "↵ exécuter     Ctrl+Shift+↵ en tant qu’administrateur     Tab compléter     Esc fermer", tr: "↵ çalıştır     Ctrl+Shift+↵ yönetici olarak     Tab tamamla     Esc kapat", tw: "↵ 執行     Ctrl+Shift+↵ 以系統管理員身分執行     Tab 自動完成     Esc 關閉", uk: "\u{21B5} виконати     Ctrl+Shift+\u{21B5} від адміністратора     Tab доповнити     Esc закрити", pl: "\u{21B5} uruchom     Ctrl+Shift+\u{21B5} jako administrator     Tab uzupełnij     Esc zamknij").to_string()
         } else if v.renaming {
-            winrust_common::t!("Новое имя     ↵ переименовать     Esc отмена", "Type the new name     \u{21B5} rename     Esc cancel", ar: "اكتب الاسم الجديد     ↵ إعادة التسمية     Esc إلغاء", ja: "新しい名前     ↵ 名前の変更     Esc キャンセル", pt: "Novo nome     ↵ renomear     Esc cancelar", zh: "新名称     ↵ 重命名     Esc 取消", es: "Escribe el nombre nuevo     \u{21B5} cambiar nombre     Esc cancelar", de: "Neuen Namen eingeben     ↵ umbenennen     Esc abbrechen", fr: "Saisissez le nouveau nom     ↵ renommer     Esc annuler", tr: "Yeni adı yaz     ↵ yeniden adlandır     Esc iptal", tw: "輸入新名稱     ↵ 重新命名     Esc 取消", uk: "Введіть нову назву     \u{21B5} перейменувати     Esc скасувати").to_string()
+            winrust_common::t!("Новое имя     ↵ переименовать     Esc отмена", "Type the new name     \u{21B5} rename     Esc cancel", ar: "اكتب الاسم الجديد     ↵ إعادة التسمية     Esc إلغاء", ja: "新しい名前     ↵ 名前の変更     Esc キャンセル", pt: "Novo nome     ↵ renomear     Esc cancelar", zh: "新名称     ↵ 重命名     Esc 取消", es: "Escribe el nombre nuevo     \u{21B5} cambiar nombre     Esc cancelar", de: "Neuen Namen eingeben     ↵ umbenennen     Esc abbrechen", fr: "Saisissez le nouveau nom     ↵ renommer     Esc annuler", tr: "Yeni adı yaz     ↵ yeniden adlandır     Esc iptal", tw: "輸入新名稱     ↵ 重新命名     Esc 取消", uk: "Введіть нову назву     \u{21B5} перейменувати     Esc скасувати", pl: "Wpisz nową nazwę     \u{21B5} zmień nazwę     Esc anuluj").to_string()
         } else {
-            let hint: String = winrust_common::tf!("\u{2191}\u{2193} выбор     \u{21B5} открыть     Ctrl+\u{21B5} папка     ПКМ меню     Esc закрыть{}", "\u{2191}\u{2193} select     \u{21B5} open     Ctrl+\u{21B5} folder     Right-click menu     Esc close{}", ar: "↑↓ تحديد     ↵ فتح     Ctrl+↵ مجلد     النقر بزر الماوس الأيمن للقائمة     Esc إغلاق{}", ja: "\u{2191}\u{2193} 選択     \u{21B5} 開く     Ctrl+\u{21B5} フォルダー     右クリック メニュー     Esc 閉じる{}", pt: "\u{2191}\u{2193} selecionar     \u{21B5} abrir     Ctrl+\u{21B5} pasta     Menu do botão direito     Esc fechar{}", zh: "\u{2191}\u{2193} 选择     \u{21B5} 打开     Ctrl+\u{21B5} 文件夹     右键菜单     Esc 关闭{}", es: "\u{2191}\u{2193} seleccionar     \u{21B5} abrir     Ctrl+\u{21B5} carpeta     Clic derecho: menú     Esc cerrar{}", de: "↑↓ auswählen     ↵ öffnen     Strg+↵ Ordner     Rechtsklick Menü     Esc schließen{}", fr: "↑↓ sélectionner     ↵ ouvrir     Ctrl+↵ dossier     menu clic droit     Esc fermer{}", tr: "↑↓ seç     ↵ aç     Ctrl+↵ klasör     Sağ tık menüsü     Esc kapat{}", tw: "\u{2191}\u{2193} 選擇     \u{21B5} 開啟     Ctrl+\u{21B5} 資料夾     右鍵選單     Esc 關閉{}", uk: "\u{2191}\u{2193} вибір     \u{21B5} відкрити     Ctrl+\u{21B5} тека     ПКМ меню     Esc закрити{}", more);
+            let hint = search_hint(
+                winrust_common::shortcuts::get(winrust_common::shortcuts::Action::SearchUp),
+                winrust_common::shortcuts::get(winrust_common::shortcuts::Action::SearchDown),
+                winrust_common::shortcuts::get(winrust_common::shortcuts::Action::SearchMenu),
+                &more,
+            );
             if v.recent {
-                format!("{}   \u{00B7}   {hint}", winrust_common::t!("Недавние", "Recent", ar: "الأخيرة", ja: "最近", pt: "Recentes", zh: "最近打开", es: "Recientes", de: "Zuletzt geöffnet", fr: "Récents", tr: "Son kullanılanlar", tw: "最近開啟", ko: "최근 항목", uk: "Нещодавні"))
+                format!("{}   \u{00B7}   {hint}", winrust_common::t!("Недавние", "Recent", ar: "الأخيرة", ja: "最近", pt: "Recentes", zh: "最近打开", es: "Recientes", de: "Zuletzt geöffnet", fr: "Récents", tr: "Son kullanılanlar", tw: "最近開啟", ko: "최근 항목", uk: "Нещодавні", pl: "Ostatnie"))
             } else {
                 hint
             }
         },
         DT_SINGLELINE | DT_VCENTER,
     );
+}
+
+/// Footer hint in Search mode: the configurable up/down and context-menu keys, plus the result count.
+pub(crate) fn search_hint(up: winrust_common::shortcuts::Shortcut, down: winrust_common::shortcuts::Shortcut, menu: winrust_common::shortcuts::Shortcut, more: &str) -> String {
+    winrust_common::tf!(
+        "{}/{} выбор     \u{21B5} открыть     Ctrl+\u{21B5} папка     {} меню     Esc закрыть{}",
+        "{}/{} select     \u{21B5} open     Ctrl+\u{21B5} folder     {} menu     Esc close{}",
+        ar: "{}/{} تحديد     ↵ فتح     Ctrl+↵ مجلد     {} للقائمة     Esc إغلاق{}",
+        ja: "{}/{} 選択     \u{21B5} 開く     Ctrl+\u{21B5} フォルダー     {} メニュー     Esc 閉じる{}",
+        pt: "{}/{} selecionar     \u{21B5} abrir     Ctrl+\u{21B5} pasta     {} menu     Esc fechar{}",
+        zh: "{}/{} 选择     \u{21B5} 打开     Ctrl+\u{21B5} 文件夹     {} 菜单     Esc 关闭{}",
+        es: "{}/{} seleccionar     \u{21B5} abrir     Ctrl+\u{21B5} carpeta     {} menú     Esc cerrar{}",
+        de: "{}/{} auswählen     ↵ öffnen     Strg+↵ Ordner     {} Menü     Esc schließen{}",
+        fr: "{}/{} sélectionner     ↵ ouvrir     Ctrl+↵ dossier     menu {}     Esc fermer{}",
+        tr: "{}/{} seç     ↵ aç     Ctrl+↵ klasör     {} menüsü     Esc kapat{}",
+        tw: "{}/{} 選擇     \u{21B5} 開啟     Ctrl+\u{21B5} 資料夾     {} 選單     Esc 關閉{}",
+        uk: "{}/{} вибір     \u{21B5} відкрити     Ctrl+\u{21B5} тека     {} меню     Esc закрити{}",
+        pl: "{}/{} wybierz     \u{21B5} otwórz     Ctrl+\u{21B5} folder     {} menu     Esc zamknij{}",
+        up.display(),
+        down.display(),
+        menu.display(),
+        more
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use winrust_common::shortcuts::{Action, MOD_ALT, NONE, Shortcut, defaults};
+
+    #[test]
+    fn footer_hint_shows_configured_nav_shortcuts() {
+        let t = defaults();
+        let hint = search_hint(t[Action::SearchUp as usize], t[Action::SearchDown as usize], t[Action::SearchMenu as usize], "");
+        assert!(hint.contains("Ctrl+K/Ctrl+J"), "{hint}");
+        assert!(hint.contains("Shift+Enter"), "{hint}");
+        let up = Shortcut::new(MOD_ALT, 0x57);
+        let down = NONE;
+        let menu = Shortcut::new(0, 0x7B); // F12
+        let hint = search_hint(up, down, menu, "   •   12");
+        assert!(hint.contains("Alt+W"), "{hint}");
+        assert!(hint.contains("F12"), "{hint}");
+        assert!(hint.contains("12"), "{hint}");
+        assert!(!hint.contains("Ctrl+K/Ctrl+J"), "the old defaults must not show after a remap: {hint}");
+        assert!(!hint.contains("Shift+Enter"), "{hint}");
+    }
 }

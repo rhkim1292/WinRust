@@ -74,10 +74,17 @@ pub(crate) fn bar_idx() -> Vec<usize> {
         return Vec::new();
     }
     with_tray(|t, shown, all| {
-        let mut v: Vec<usize> = t.iter().enumerate().filter(|(_, x)| !x.hidden && kept(x, shown, all)).map(|(i, _)| i).collect();
-        // the saved list is also the order (#821); icons not in it keep the order they registered in, after the others
-        v.sort_by_key(|&i| shown.iter().position(|k| *k == t[i].key).unwrap_or(usize::MAX));
-        v
+        let visible = t.iter().enumerate().filter(|(_, icon)| !icon.hidden);
+        if shown.is_empty() {
+            return if all { visible.map(|(i, _)| i).collect() } else { Vec::new() };
+        }
+        // Look up each rank once. The registration index breaks ties for duplicate and unsaved keys.
+        let mut ranked: Vec<_> = visible.filter_map(|(i, icon)| {
+            let rank = shown.iter().position(|key| *key == icon.key);
+            (all || rank.is_some()).then_some((rank.unwrap_or(usize::MAX), i))
+        }).collect();
+        ranked.sort_unstable();
+        ranked.into_iter().map(|(_, i)| i).collect()
     })
 }
 
@@ -102,8 +109,9 @@ pub(crate) fn drag_shown(key: &str, target: &str) {
     // "show every icon": what is on the bar need not be in the list yet
     let keys: Vec<String> = TAPPS.with_borrow(|t| bar_idx().into_iter().map(|i| t[i].key.clone()).collect());
     move_registered(&mut cur, keys, key, target);
-    let _ = std::fs::write(appdata_file("topbar-tray.txt"), cur.join("\n"));
+    let _ = winrust_common::user_fs::write(appdata_file("topbar-tray.txt"), cur.join("\n"));
     SHOWN.set(Some(cur));
+    unsafe { second::invalidate(); }
 }
 
 /// Windows 11 keeps a "show on the taskbar" choice per icon (Settings, Personalization, Taskbar, other system tray icons):
@@ -220,7 +228,7 @@ pub(crate) fn drag_overflow(keys: impl IntoIterator<Item = String>, key: &str, t
             let base = k.split('\0').next().unwrap_or_default();
             if !base.is_empty() && !saved.contains(&base) { saved.push(base); }
         }
-        let _ = std::fs::write(&order.file, saved.join("\n"));
+        let _ = winrust_common::user_fs::write(&order.file, saved.join("\n"));
     });
 }
 
@@ -248,15 +256,17 @@ pub(super) fn flip_shown(cur: &mut Vec<String>, key: &str) {
 
 /// Back to the icons a fresh install keeps on the bar.
 pub(crate) fn reset_shown() {
-    let _ = std::fs::remove_file(appdata_file("topbar-tray.txt"));
+    let _ = winrust_common::user_fs::remove_file(appdata_file("topbar-tray.txt"));
     SHOWN.set(windows_promoted());
-    OVER_ORDER.with_borrow_mut(|order| { let _ = std::fs::remove_file(&order.file); order.keys.clear(); });
+    unsafe { second::invalidate(); }
+    OVER_ORDER.with_borrow_mut(|order| { let _ = winrust_common::user_fs::remove_file(&order.file); order.keys.clear(); });
 }
 
 pub(crate) fn toggle_shown(key: &str) {
     let mut cur = SHOWN.with_borrow(|s| s.clone()).unwrap_or_else(|| TAPPS.with_borrow(|t| bar_idx().into_iter().map(|i| t[i].key.clone()).collect()));
     flip_shown(&mut cur, key);
-    let _ = std::fs::write(appdata_file("topbar-tray.txt"), cur.join("\n"));
+    let _ = winrust_common::user_fs::write(appdata_file("topbar-tray.txt"), cur.join("\n"));
     SHOWN.set(Some(cur));
+    unsafe { second::invalidate(); }
 }
 

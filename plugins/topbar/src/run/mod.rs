@@ -8,6 +8,8 @@ mod desktops;
 mod hook;
 mod hook_match;
 mod hook_shortcuts;
+mod remote;
+pub(crate) mod start_key;
 mod synth;
 #[cfg(test)]
 mod run_tests;
@@ -23,6 +25,9 @@ static ALT_DOWN: AtomicU8 = AtomicU8::new(0); // LAlt 1, RAlt 2, from every even
 static SWALLOWED_WIN: AtomicU8 = AtomicU8::new(0); // LWin 1, RWin 2 swallowed at key-down when SendInput was blocked
 static SWALLOWED_L: AtomicBool = AtomicBool::new(false);
 static CHORD_NEEDS_E8: AtomicBool = AtomicBool::new(false);
+static WIN_SESSION: AtomicU64 = AtomicU64::new(0);
+static WIN_MASKED_SESSION: AtomicU64 = AtomicU64::new(0);
+static STUCK_DROP_STREAK: AtomicU8 = AtomicU8::new(0);
 static SENDINPUT_BLOCKED: AtomicBool = AtomicBool::new(false);
 static SUPPRESS_STOCK_START_UNTIL: AtomicU64 = AtomicU64::new(0);
 static WIN_HELD: AtomicU32 = AtomicU32::new(0); // Win+key still down: auto-repeat must not re-fire the action
@@ -34,7 +39,7 @@ thread_local! {
 
 pub(crate) use desktops::run_box;
 pub(crate) use synth::{allow_fg, is_stock_start, launcher_hwnd, suppressing_stock_start, update_remote_fg};
-pub(crate) use desktops::{desktops_menu, step_desktops};
+pub(crate) use desktops::{default_desktop_name, desktops_menu, index_in, step_desktops};
 pub(crate) use hook::kb_hook;
 
 // Windhawk f1-blocker 0.0.3 (d0gkiller87). Foreground exe checked off the keyboard thread.

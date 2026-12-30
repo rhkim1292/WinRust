@@ -1,7 +1,6 @@
 use crate::*;
 
 pub(crate) fn move_sel(delta: isize) {
-    let rows = look().max_rows;
     st(|s| {
         if s.results.is_empty() || s.rename.is_some() {
             return;
@@ -10,8 +9,9 @@ pub(crate) fn move_sel(delta: isize) {
         if std::mem::replace(&mut s.sel, sel) != sel {
             s.set_stale(false); // picked among the rows on screen: Enter opens that one
         }
-        if s.sel >= s.top + rows {
-            s.top = s.sel + 1 - rows;
+        let page = drives::rows(s);
+        if s.sel >= s.top + page {
+            s.top = s.sel + 1 - page;
         }
         if s.sel < s.top {
             s.top = s.sel;
@@ -24,7 +24,7 @@ pub(crate) fn row_at(y: i32) -> Option<usize> {
     st(|s| {
         let rel = y as f32 - (history_h(s) + k.rows_top()) as f32 * s.scale;
         let row = (rel / (k.row_h as f32 * s.scale)).floor();
-        (s.purge.is_none() && rel >= 0.0 && (row as usize) < k.max_rows && s.top + (row as usize) < s.results.len()).then(|| s.top + row as usize)
+        (s.purge.is_none() && rel >= 0.0 && (row as usize) < drives::rows(s) && s.top + (row as usize) < s.results.len()).then(|| s.top + row as usize)
     })
 }
 
@@ -190,6 +190,7 @@ pub(crate) unsafe fn handle_pointer(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> 
             }
             if st(|s| s.menu.is_some()) { close_menu(); return Some(0); } // a click beside the menu, which is a window of its own
             if st(|s| s.ta == 0.0) { return Some(0); } // fading out: a double click's second press must not open the row again
+            if drives::click(h, lp as i16 as i32, (lp >> 16) as i16 as i32) { return Some(0); }
             if let Some(i) = row_at(((lp >> 16) & 0xffff) as i16 as i32) {
                 st(|s| s.sel = i);
                 open(h, Enter::Open);

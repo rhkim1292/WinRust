@@ -29,7 +29,7 @@
   <a href="CODE_SIGNING.md">Code signing policy</a>
 </p>
 
-<p align="center"><a href="README.md">English</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <b>日本語</b> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.zh.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文（台灣）</a> · <a href="README.ko.md">한국어</a> · <a href="README.fr.md">Français</a> · <a href="README.tr.md">Türkçe</a></p>
+<p align="center"><a href="README.md">English</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <b>日本語</b> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.zh.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文（台灣）</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.de.md">Deutsch</a></p>
 
 <p align="center"><img src="docs/screenshots/taskbar.webp" alt="ノーマル スタイルの WinRust デスクトップ。青とオレンジの壁紙の上に Rust Explorer と設定、下部のバーにアプリ アイコンと CPU、メモリを表示" width="100%"></p>
 
@@ -59,7 +59,7 @@
 
 ## 特徴
 
-<p align="center"><b>185×</b> 高速検索 · <b>46 MB</b> シェル · <b>13</b> スタイル · <b>14</b> 言語</p>
+<p align="center"><b>185×</b> 高速検索 · <b>46 MB</b> シェル · <b>13</b> スタイル · <b>15</b> 言語</p>
 
 <table>
 <tr>
@@ -69,7 +69,7 @@
 </tr>
 <tr>
 <td width="33%" valign="top"><b>元に戻せる</b><br>変更前に値を保存し、アンインストール時に復元。ボタン 1 つですべて削除できます。</td>
-<td width="33%" valign="top"><b>自分好みに</b><br>13 のスタイルと保存した外観（Liquid Glass の Oxid ドック (BETA) を含む）、自由な色、バーの位置、14 言語。</td>
+<td width="33%" valign="top"><b>自分好みに</b><br>13 のスタイルと保存した外観（Liquid Glass の Oxid ドック (BETA) を含む）、自由な色、バーの位置、15 言語。</td>
 <td width="33%" valign="top"><b>コミュニティ</b><br><a href="https://discord.gg/5H4r7kBsxP">Discord</a> で英語とロシア語で質問やアイデア、設定を共有できます。</td>
 </tr>
 </table>
@@ -102,13 +102,13 @@ Windows 検索は任意です。Windows 検索サービスのない軽量化さ�
 
 UAC が**別の管理者**のパスワードを求めた場合でも、ユーザーごとの設定 (スタートアップ項目、スケジュールされたタスク、PowerShell プロファイル、検索の権限) は、入力した管理者ではなく、サインイン中のユーザーに適用されます。インストーラーがそれを特定できない場合は、何も変更せずに停止します。
 
-**自動更新:** 初回インストール後、`WinRust-update` というスケジュールされたタスク (SYSTEM で実行、UAC の確認なし) が、起動時とオンライン時の 1 時間ごとに最新リリースを確認します (`rs-du` の 30 日隔離の削除もバックグラウンドで起動します)。新しい `WinRust.exe` (リリースが個別に添付するプログラムがあればそれも) をダウンロードし、各ファイルをプロジェクトの鍵で署名されたマニフェストと照合します (改ざんされた、または署名のないリリースは拒否)。その後、新しい `WinRust.exe` が、内蔵しているものと異なるインストール済みプログラムを置き換えます。置き換えるのはすでにインストールされているファイルだけです。実行中のプログラムは、次回の起動時 (サインインまたは再起動) に新しいバージョンに切り替わります。ログ: `%ProgramData%\plugin-launcher\install.log` (`autoupdate:` の行)。無効にするには、タスク スケジューラで `WinRust-update` タスクを無効にします。**すべて削除**でもこのタスクは削除されます。
+**自動更新:** 初回インストール後、`WinRust-update` というスケジュールされたタスク (SYSTEM で実行、UAC の確認なし) が、起動時とオンライン時の 1 時間ごとに最新リリースを確認します (`rs-du` の 30 日隔離の削除もバックグラウンドで起動します)。新しい `WinRust.exe` (リリースが個別に添付するプログラムがあればそれも) をダウンロードし、各ファイルをプロジェクトの鍵で署名されたマニフェストと照合します (改ざんされた、または署名のないリリースは拒否)。その後、新しい `WinRust.exe` が、内蔵しているものと異なるインストール済みプログラムを置き換えます。置き換えるのはすでにインストールされているファイルだけです。実行中のプログラムは、次回の起動時 (サインインまたは再起動) に新しいバージョンに切り替わります。従量制課金接続 (スマートフォンのテザリングなど) では、リリースをダウンロードする前に確認します。ログ: `%ProgramData%\plugin-launcher\install.log` (`autoupdate:` の行)。無効にするには、タスク スケジューラで `WinRust-update` タスクを無効にします。**すべて削除**でもこのタスクは削除されます。
 
-**`main` の最新ビルド:** 次のリリース前の修正を試したい場合は、**Actions → `build`** に push ごとにアップロードされる **`WinRust`** (x64) / **`WinRust-arm64`** を取得できます。
+**`main` の最新ビルド:** 次のリリース前の修正を試したい場合は、**Actions → `build`** に push ごとにアップロードされる **`WinRust`** (x64) / **`WinRust-arm64`** を取得できます。**WinRust 設定 → WinRust の更新** または **WinRust Updater** で **開発者ビルドを受け取る**（既定はオフ）を有効にすることもできます。更新の確認は匿名です。自動更新をオン、「通知のみ」をオフにすると、署名を検証したビルドが自動でインストールされます。未署名の Actions ビルドは管理者権限なしで Git Credential Manager を使って取得し、インストールのたびに確認が必要です。オフに戻す際は、署名済みの安定版を復元するか次の安定版を待つことができます。
 
 **手動更新:** リリース ページから新しい `WinRust.exe` をダウンロードし、管理者として実行して、更新またはインストールするコンポーネントを選びます。既存の `rust-explorer` は、更新時には既定で選択されたままになります。設定と、保存された Windows の元の値は保持されます。
 
-インストーラーは英語で表示されます。右上の言語ドロップダウン (English、Русский、日本語、Português (Brasil)、简体中文、Čeština、Español、Deutsch、Français、Türkçe、繁體中文（台灣）、한국어、Українська、العربية (訳のない文は英語))、バーの歯車 (**バーの設定 → 言語**)、rust-settings の **個人用設定** ページ (**表示言語**) のどれからでも切り替えられます。選択は `%ProgramData%\WinRust\lang.txt` (`en`、`ru`、`ja`、`pt`、`zh`、`cs`、`es`、`de`、`fr`、`tr`、`zh-TW`、`ko`、`uk`、`ar`) に保存され、実行中のすべての WinRust プログラムが 1 秒以内に切り替わり、再起動は不要です (メニューや列見出しなど、開いたときに作られるテキストは、次に開いたときに新しい言語になります)。
+インストーラーは英語で表示されます。右上の言語ドロップダウン (English、Русский、日本語、Português (Brasil)、简体中文、Čeština、Español、Deutsch、Français、Türkçe、繁體中文（台灣）、한국어、Українська、العربية、Polski (訳のない文は英語))、バーの歯車 (**バーの設定 → 言語**)、rust-settings の **個人用設定** ページ (**表示言語**) のどれからでも切り替えられます。選択は `%ProgramData%\WinRust\lang.txt` (`en`、`ru`、`ja`、`pt`、`zh`、`cs`、`es`、`de`、`fr`、`tr`、`zh-TW`、`ko`、`uk`、`ar`) に保存され、実行中のすべての WinRust プログラムが 1 秒以内に切り替わり、再起動は不要です (メニューや列見出しなど、開いたときに作られるテキストは、次に開いたときに新しい言語になります)。
 
 </details>
 
@@ -132,6 +132,7 @@ UAC が**別の管理者**のパスワードを求めた場合でも、ユーザ
 - インストーラー ウィンドウの **すべて削除** で、すべてが元に戻ります: Windows 検索、タスクバー、エクスプローラー、サービスが復活します。
 - インストーラーがない場合 (ウイルス対策ソフトが削除した場合など): **設定 → アプリ → インストールされているアプリ → WinRust → アンインストール** で「WinRust を削除」と同じことができます。
 - プラグインを 1 つずつ削除するには: `plugin-launcher uninstall <plugin>` ([コマンド ライン](#コマンド-ライン)を参照)。
+- すべて削除するとキャッシュとログも消え、設定も削除するか確認されます (コマンド ラインでは `--settings`)。Mod、メモ帳の未保存テキスト、レジストリのバックアップは常に残ります。
 - **画面にタスクバーもデスクトップもなくなった場合:** Ctrl+Alt+Del → タスク マネージャー → 新しいタスクの実行 → `explorer.exe` と操作し、その後インストーラーを実行して「すべて削除」を押します。
 
 アンインストール時、`rust-explorer` はインストール前に保存したサービスの開始値と svchost のグループ化しきい値を復元します。これらのバックアップがない古いインストールでは現在の値が維持され、警告が報告されます。
@@ -142,7 +143,7 @@ UAC が**別の管理者**のパスワードを求めた場合でも、ユーザ
 <summary><b>rust-search</b> · すべての NTFS ドライブを対象にしたファイル検索 (Alt+Space)</summary>
 <br>
 
-topbar があれば Win+R で実行モードが開きます: 履歴、フォルダー補完 (Tab)、Ctrl+Shift+Enter で管理者として実行。検索でも Ctrl+Enter で結果をフォルダーで表示、Ctrl+Shift+Enter でプログラムを管理者として実行します。Win+S と Win+Q でも検索が開きます。ファイルの上に即答の行: 電卓 (`2+2*2`、Enter でコピー)、Windows のツールと設定を名前で、`kill <名前>` でプログラムを終了、MOD のコマンド。**MOD ストア** はスタートの一番上に固定されています (または `mods` と入力): WinRust MOD 言語で書かれたコミュニティ製の MOD (ホットキー、検索コマンド、タイマー、ウィンドウ / バッテリー / クリップボードへの反応、バーのウィジェット、テキスト展開。サンドボックスで動作し、権限はインストール前に表示)。確認・署名済みのものには **✓ モデレーター確認済み** が付きます ([自分で作る](mods/README.md))。結果から除外したいフォルダーは `%APPDATA%\WinRust\search-exclude.txt` に 1 行ずつ書きます (`D:\Builds`、ドライブ全体の `W:`、任意の場所の同名項目 `node_modules`)。次の検索から反映されます。ドライブのインデックス作成を止めるには、タスク スケジューラ (管理者) で `rs-search-<文字>` タスクを無効にします (再インストールや更新でも無効のまま保たれます)。ファイル内のテキスト検索: `text:phrase *.rs C:\folder` (拡張子とフォルダーは省略可、既定はユーザープロファイル)。プレーンテキスト、PDF、Office 文書を読み、最近変更したファイルから調べます。バックグラウンドのインデックス作成はありません。最初の検索はファイルを読むため数分かかることがあり (ウイルス対策が開くたびに検査します)、以降は数秒です。覚えた内容は `%LOCALAPPDATA%\rs-search\content.bin` に保存されます (数十万ファイルで数百 MB)。
+topbar があれば Win+R で実行モードが開きます: 履歴、フォルダー補完 (Tab)、Ctrl+Shift+Enter で管理者として実行。検索でも Ctrl+Enter で結果をフォルダーで表示、Ctrl+Shift+Enter でプログラムを管理者として実行します。Win+S で検索が開き、Win+Q はアクティブなウィンドウを閉じます（変更可能）。ファイルの上に即答の行: 電卓 (`2+2*2`、Enter でコピー)、Windows のツールと設定を名前で、`kill <名前>` でプログラムを終了、MOD のコマンド。**MOD ストア** はスタートの一番上に固定されています (または `mods` と入力): WinRust MOD 言語で書かれたコミュニティ製の MOD (ホットキー、検索コマンド、タイマー、ウィンドウ / バッテリー / クリップボードへの反応、バーのウィジェット、テキスト展開。サンドボックスで動作し、権限はインストール前に表示)。確認・署名済みのものには **✓ モデレーター確認済み** が付きます ([自分で作る](mods/README.md))。結果から除外したいフォルダーは `%APPDATA%\WinRust\search-exclude.txt` に 1 行ずつ書きます (`D:\Builds`、ドライブ全体の `W:`、任意の場所の同名項目 `node_modules`)。次の検索から反映されます。ドライブのインデックス作成を止めるには、タスク スケジューラ (管理者) で `rs-search-<文字>` タスクを無効にします (再インストールや更新でも無効のまま保たれます)。ファイル内のテキスト検索: `text:phrase *.rs C:\folder` (拡張子とフォルダーは省略可、既定はユーザープロファイル)。プレーンテキスト、PDF、Office 文書を読み、最近変更したファイルから調べます。バックグラウンドのインデックス作成はありません。最初の検索はファイルを読むため数分かかることがあり (ウイルス対策が開くたびに検査します)、以降は数秒です。覚えた内容は `%LOCALAPPDATA%\rs-search\content.bin` に保存されます (数十万ファイルで数百 MB)。
 
 **Windows への変更:** Windows 検索サービスを無効にし、SearchHost.exe をブロックし、タスクバーの検索ボックスを隠します
 
@@ -286,6 +287,8 @@ WinRust のデスクトップの空白部分を右クリックして **アイコ
 </tr>
 </table>
 
+**Caelestia** は、角の丸い画面フレーム内の左側にバーを配置し、壁紙から色を作ります。このスタイルの選択中は、**設定 → 個人用設定** に **ダイナミック配色**（自動、ライト、ダーク）が表示されます。このスタイルを表示するすべての WinRust プログラムは、バーの有無にかかわらず同じ色を使い、バーは Windows のライト／ダークも合わせます。このバーのアプリアイコンを差し替えるには、実行ファイル名の SVG を `%LOCALAPPDATA%\caelestia-icons\` に置きます（`code.exe` なら `code.svg`）。読み込むのは `<path>` 要素のみで、アクセントカラーで描画します。PNG も使えます。
+
 <details>
 <summary><b>保存した外観、テーマ ファイル、プレビューの透過</b></summary>
 
@@ -294,6 +297,8 @@ WinRust のデスクトップの空白部分を右クリックして **アイコ
 選択内容は `%ProgramData%\WinRust\style.txt` に保存されます。
 
 ティール色のフローティングドックは、[Mist Teal](assets/themes/mist-teal.txt) の 2 行を `%ProgramData%\WinRust\themes.txt` (UTF-8) に追記し、**バーの設定 → 保存した外観** から **Mist Teal Light** または **Mist Teal Dark** を選びます。
+
+[Resource colors](assets/themes/resource-colors.txt) には、同じ方法で追加できる外観がさらに 10 個あります。**Resource Blue**、**Purple**、**Green**、**Amber**、**Red** の各色に Light と Dark があり、CPU、メモリ、ディスク、ネットワーク、GPU に 1 色ずつ対応します。色が変わるのはバー、ファイル マネージャー、検索と、メモ帳や電卓などのツールです。タスク マネージャーは独自の色のままです。自分の外観を作るには、1 行をコピーして名前と `RRGGBB` の値を変えます。
 
 外観を Windows に合わせるには、**バーの設定 → 保存した外観 → Windows に合わせる** で **Light** と **Dark** の外観を選びます。WinRust は Windows の**アプリ** モードに従います。固定の外観に戻すかテーマを直接選ぶと自動切り替えは解除されます。
 
@@ -439,7 +444,7 @@ src/            インストーラー (plugin-launcher.exe)
   main.rs         プラグイン テーブル PLUGINS: 名前、テキスト、インストール/アンインストールの組、アイコン
   install/        各プラグインが何を変更し、どう元に戻すか (プラグインごとに 1 ファイル)
   cli.rs, ui.rs   コマンド ラインとウィンドウ。どちらも同じインストール関数を呼びます
-common/         winrust-common: 言語切り替え (t!/tf!: 14 言語)、UI スタイルとパレット、reg.exe 出力のパーサー、NTFS MFT リーダー
+common/         winrust-common: 言語切り替え (t!/tf!: 15 言語)、UI スタイルとパレット、reg.exe 出力のパーサー、NTFS MFT リーダー
 plugins/        各プラグインのソース (それぞれ独立したクレート)
 ReShell/        reshell (デスクトップのホットキー、topbar のセーフティ ネット)。topbar に同梱
 payload.txt     インストーラーに埋め込まれる exe と、ビルドがそれらを置く場所
@@ -478,7 +483,7 @@ plugin-launcher list
 plugin-launcher install <plugin>... --yes (1 つ以上の名前、または既定のコンポーネントすべてを表す `all`。--yes なしでは警告を表示するだけ)
 plugin-launcher update <plugin>|all        (cargo の target\release ビルドで payload\ から再インストール)
 plugin-launcher uninstall <plugin>
-plugin-launcher rollback --yes           (すべて削除)
+plugin-launcher rollback --yes [--settings] (すべて削除)
 plugin-launcher try [分]                 (一時フォルダーからバーを 15 分間試用し、その後すべて元どおり)
 plugin-launcher autoupdate               (今すぐ 1 回の更新確認: WinRust-update タスクが実行するもの)
 ```

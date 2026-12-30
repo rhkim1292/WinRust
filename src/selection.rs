@@ -42,6 +42,21 @@ pub(crate) fn linked(name: &str, on: bool) -> Option<(&'static str, bool)> {
     }
 }
 
+/// Components that cannot be enabled together: turning one on turns the other off.
+pub(crate) fn exclusive_with(name: &str) -> Option<&'static str> {
+    match name {
+        RUST_EXPLORER => Some("rust-explorer-app"),
+        "rust-explorer-app" => Some(RUST_EXPLORER),
+        _ => None,
+    }
+}
+
+/// Returns the prerequisite component whose failed removal blocks removing `name`.
+/// Removing `topbar` after `rust-explorer` failed to uninstall would leave the session without a bar or Explorer.
+pub(crate) fn blocked_by_failed_removal(name: &str, failed: &[&str]) -> Option<&'static str> {
+    (name == "topbar" && failed.contains(&RUST_EXPLORER)).then_some(RUST_EXPLORER)
+}
+
 /// What the last linked click changed besides itself: (clicked, dragged along, its switch before).
 pub(crate) type Dragged = Option<(usize, usize, bool)>;
 
@@ -55,21 +70,21 @@ pub(crate) fn drag(memory: Dragged, i: usize, link: Option<(usize, bool)>, ticke
     }
 }
 
-/// Which installed plugins `update all` refreshes: bulk components only, never extras (debloat/purge would re-apply).
+/// Which installed plugins `update all` refreshes: non-cleanup components only (debloat/purge would re-apply).
 pub(crate) fn updatable_all(plugins: impl IntoIterator<Item = (usize, bool, bool, bool)>) -> Vec<usize> {
-    plugins.into_iter().filter(|&(_, has_actions, bulk, installed)| has_actions && bulk && installed).map(|(i, ..)| i).collect()
+    plugins.into_iter().filter(|&(_, has_actions, updatable, installed)| has_actions && updatable && installed).map(|(i, ..)| i).collect()
 }
 
 /// Whether `update <plugin>` must require `--yes` and print the plugin's warning first.
-pub(crate) fn update_needs_yes(bulk: bool) -> bool {
-    !bulk
+pub(crate) fn update_needs_yes(updatable: bool) -> bool {
+    !updatable
 }
 
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) enum UpdateAction { Confirm, RefreshPurge, RefreshDebloat, Install }
 
-pub(crate) fn update_action(name: &str, bulk: bool, yes: bool) -> UpdateAction {
-    if update_needs_yes(bulk) && !yes { return UpdateAction::Confirm; }
+pub(crate) fn update_action(name: &str, updatable: bool, yes: bool) -> UpdateAction {
+    if update_needs_yes(updatable) && !yes { return UpdateAction::Confirm; }
     // These installers invoke --apply. An update may replace the tool but must not run it.
     match name {
         "purge" => UpdateAction::RefreshPurge,
@@ -116,6 +131,21 @@ mod tests {
         assert_eq!(linked(RUST_EXPLORER, true), Some(("topbar", true)));
         assert_eq!(linked("topbar", false), Some((RUST_EXPLORER, false)));
         assert_eq!(linked("topbar", true), None);
+    }
+
+    #[test]
+    fn failed_explorer_removal_blocks_topbar_removal() {
+        assert_eq!(blocked_by_failed_removal("topbar", &[RUST_EXPLORER]), Some(RUST_EXPLORER));
+        assert_eq!(blocked_by_failed_removal("topbar", &["rust-search"]), None);
+        assert_eq!(blocked_by_failed_removal("topbar", &[]), None);
+        assert_eq!(blocked_by_failed_removal("rust-search", &[RUST_EXPLORER]), None);
+    }
+
+    #[test]
+    fn explorer_shell_and_standalone_app_are_mutually_exclusive() {
+        assert_eq!(exclusive_with(RUST_EXPLORER), Some("rust-explorer-app"));
+        assert_eq!(exclusive_with("rust-explorer-app"), Some(RUST_EXPLORER));
+        assert_eq!(exclusive_with("topbar"), None);
     }
 
     #[test]
@@ -168,13 +198,13 @@ mod tests {
     }
 
     #[test]
-    fn update_all_skips_non_bulk_extras_and_single_extra_needs_yes() {
-        // (index, has_actions, bulk, installed)
+    fn update_all_skips_cleanup_extras_and_single_extra_needs_yes() {
+        // (index, has_actions, updatable, installed)
         let plugins = [
-            (0, true, true, true),    // bulk installed -> updated
-            (1, true, true, false),   // bulk not installed -> skipped
+            (0, true, true, true),    // installed non-cleanup plugin (including wintools / rust-explorer-app) -> updated
+            (1, true, true, false),   // not installed -> skipped
             (2, false, true, true),   // stub -> skipped
-            (3, true, false, true),   // debloat / purge installed -> skipped by `update all`
+            (3, true, false, true),   // cleanup (debloat / purge) installed -> skipped by `update all`
         ];
         assert_eq!(updatable_all(plugins), vec![0]);
         assert!(!update_needs_yes(true));

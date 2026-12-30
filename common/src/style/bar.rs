@@ -15,14 +15,23 @@ pub enum AutoHide {
     Smart,
 }
 
+impl AutoHide {
+    pub(super) fn from_file(n: u8) -> AutoHide {
+        match n {
+            1 => AutoHide::Always,
+            2 => AutoHide::Smart,
+            _ => AutoHide::Off,
+        }
+    }
+}
+
 static HIDE: CachedU8 = CachedU8::new("autohide.txt", 0);
 
 /// Re-read once a second.
 pub fn autohide_mode() -> AutoHide {
-    match HIDE.get(|s| s.and_then(|s| s.trim().parse().ok()).unwrap_or(0)) {
-        1 => AutoHide::Always,
-        2 => AutoHide::Smart,
-        _ => AutoHide::Off,
+    match super::screens::lent() {
+        Some((_, hide)) => hide,
+        None => AutoHide::from_file(HIDE.get(|s| s.and_then(|s| s.trim().parse().ok()).unwrap_or(0))),
     }
 }
 
@@ -145,6 +154,7 @@ fn saved_side(text: Option<&str>) -> u8 {
 
 /// The bar's edge (bottom unless %ProgramData%\WinRust\side.txt names another edge). Re-read once a second.
 pub fn side() -> Side {
+    if super::caelestia() { return Side::Left; }
     match SIDE.get(|s| saved_side(s.as_deref())) {
         1 => Side::Left,
         2 => Side::Right,

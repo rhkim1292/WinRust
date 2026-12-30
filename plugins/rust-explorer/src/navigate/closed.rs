@@ -12,6 +12,7 @@ thread_local! { static CLOSED: RefCell<Vec<Closed>> = const { RefCell::new(Vec::
 
 /// Shows the tab in front after the one on screen went; a folder that is gone gives its nearest parent, at worst This PC.
 pub(super) fn show_active(h: HWND) {
+    ui::reveal_active_tab();
     let dir = ST.with_borrow(|st| st.tabs[st.active].dir.clone());
     listing::front(h, dir.clone(), Box::new(move || if cur_dir() == dir { restore_tab_view(ST.with_borrow(|st| st.active)); }));
 }
@@ -29,6 +30,11 @@ pub(super) fn remember(at: usize, tab: Tab) {
     });
 }
 
+/// Whether there is at least one closed tab that can be reopened via Ctrl+Shift+T or the tab menu.
+pub(crate) fn has_closed_tabs() -> bool {
+    CLOSED.with_borrow(|v| !v.is_empty())
+}
+
 /// Brings the last closed tab back. Its folder is read first: the tab appears with its rows, and one whose folder is gone
 /// makes way for the tab closed before it.
 pub(crate) fn tab_reopen(h: HWND) {
@@ -44,6 +50,7 @@ pub(crate) fn tab_put_back(closed: Closed, show: impl FnOnce()) {
         st.active = at;
         at
     });
+    ui::reveal_active_tab();
     show();
     restore_tab_view(at);
 }

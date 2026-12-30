@@ -17,7 +17,7 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::*,
 };
 
-const WM_FRAME: u32 = WM_APP + 3; // lparam = Box<(u32, Img)>
+const WM_FRAME: u32 = WM_APP + 3; // lparam = Box<(u32, Img, Option<Img>)>
 const MAX_FILE: u64 = 256 << 20;
 
 /// The picture on screen is an animation: it is stretched by GDI, there is no time for WIC's filter.
@@ -84,8 +84,8 @@ impl Gif {
         }
     }
 
-    /// The next picture over `bg`, and how long it stays. After the last one comes the first again.
-    fn step(&mut self, bg: [u8; 3]) -> windows::core::Result<(Img, Duration)> {
+    /// The next picture over `bg`, its uncomposited canvas when translucent (for white-paper printing), and how long it stays.
+    fn step(&mut self, bg: [u8; 3]) -> windows::core::Result<(Img, Option<Img>, Duration)> {
         unsafe {
             if self.next == 0 {
                 self.canvas.fill(0);
@@ -110,35 +110,54 @@ impl Gif {
             let before = (after == 3).then(|| self.canvas.clone());
             draw(&mut self.canvas, self.size, part, &px);
             let mut bgra = self.canvas.clone();
-            composite_over(&mut bgra, bg);
+            let raw = (composite_over(&mut bgra, bg) > 0).then(|| Img { w: self.size.0 as i32, h: self.size.1 as i32, bgra: self.canvas.clone() });
             if let Some(b) = before {
                 self.canvas = b;
             } else if after == 2 {
                 rows(self.size, part).for_each(|(at, len)| self.canvas[at..at + len].fill(0));
             }
-            Ok((Img { w: self.size.0 as i32, h: self.size.1 as i32, bgra }, delay(number(&q, w!("/grctlext/Delay")))))
+            Ok((Img { w: self.size.0 as i32, h: self.size.1 as i32, bgra }, raw, delay(number(&q, w!("/grctlext/Delay")))))
         }
     }
+}
+
+/// Probe the signature before allocating a copy. Even a cached still goes through play().
+fn gif_bytes(mut reader: impl std::io::Read, len: u64) -> Option<Vec<u8>> {
+    use std::io::Read;
+    if !(4..=MAX_FILE).contains(&len) { return None; }
+    let mut header = [0; 4];
+    reader.read_exact(&mut header).ok()?;
+    if &header != b"GIF8" { return None; }
+    let mut bytes = Vec::with_capacity(len as usize);
+    bytes.extend_from_slice(&header);
+    reader.take(len - 4).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 == len).then_some(bytes)
+}
+
+fn open_gif(path: &Path) -> Option<Gif> {
+    let file = std::fs::File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    Gif::open(gif_bytes(file, len)?)
 }
 
 /// Plays `path` for load `g` until another picture is loaded; returns at once when it does not move.
 pub(crate) fn play(hwnd: isize, g: u32, path: &Path, bg: [u8; 3]) {
     let current = || GEN.load(Relaxed) == g;
-    if !current() || !std::fs::metadata(path).is_ok_and(|m| m.len() <= MAX_FILE) {
+    if !current() {
         return;
     }
-    let Some(mut gif) = std::fs::read(path).ok().and_then(Gif::open) else { return };
+    let Some(mut gif) = open_gif(path) else { return };
     let mut due = Instant::now();
     SENT.store(false, Relaxed);
     while current() {
-        let Ok((img, stay)) = gif.step(bg) else { return };
+        let Ok((img, raw, stay)) = gif.step(bg) else { return };
         // a window that is busy or minimized gets the frames later, not all at once
         while current() && (Instant::now() < due || SENT.load(Relaxed) || unsafe { IsIconic(hwnd as HWND) } != 0) {
             std::thread::sleep(due.saturating_duration_since(Instant::now()).clamp(Duration::from_millis(5), Duration::from_millis(50)));
         }
         SENT.store(true, Relaxed);
         due = Instant::now() + stay;
-        let ptr = Box::into_raw(Box::new((g, img)));
+        let ptr = Box::into_raw(Box::new((g, img, raw)));
         if unsafe { PostMessageW(hwnd as HWND, WM_FRAME, 0, ptr as isize) } == 0 {
             drop(unsafe { Box::from_raw(ptr) });
             return; // the window is gone
@@ -149,7 +168,7 @@ pub(crate) fn play(hwnd: isize, g: u32, path: &Path, bg: [u8; 3]) {
 /// The current decode replaces the previous picture and starts with no rotation.
 pub(crate) fn reset() {
     MOVING.store(false, Relaxed);
-    APP.with_borrow_mut(|a| a.turns = 0);
+    APP.with_borrow_mut(|a| (a.turns, a.anim_pbgra) = (0, None));
 }
 
 /// Sees every message before the viewer does; Some = it was a frame.
@@ -157,7 +176,7 @@ pub(crate) fn message(hwnd: HWND, msg: u32, lp: LPARAM) -> Option<LRESULT> {
     if msg != WM_FRAME {
         return None;
     }
-    let (g, mut img) = *unsafe { Box::from_raw(lp as *mut (u32, Img)) };
+    let (g, mut img, raw) = *unsafe { Box::from_raw(lp as *mut (u32, Img, Option<Img>)) };
     SENT.store(false, Relaxed);
     if g == GEN.load(Relaxed) {
         MOVING.store(true, Relaxed);
@@ -167,6 +186,8 @@ pub(crate) fn message(hwnd: HWND, msg: u32, lp: LPARAM) -> Option<LRESULT> {
             }
             a.img_gen = a.img_gen.wrapping_add(1);
             a.img = Some(Arc::new(img));
+            a.has_alpha = raw.is_some();
+            a.anim_pbgra = raw.map(Arc::new);
         });
         unsafe { InvalidateRect(hwnd, null(), 0) };
         title(hwnd);
@@ -188,11 +209,25 @@ mod tests {
     ];
 
     #[test]
+    fn still_images_need_only_a_signature_and_gifs_keep_their_header() {
+        let mut bmp = &b"BM12345678"[..];
+        assert!(gif_bytes(&mut bmp, MAX_FILE).is_none());
+        assert_eq!(bmp, b"345678");
+        let mut reader = FILE;
+        assert!(gif_bytes(&mut reader, MAX_FILE + 1).is_none());
+        assert_eq!(reader, FILE);
+        assert!(gif_bytes(FILE, FILE.len() as u64 + 1).is_none());
+        let mut growing = std::io::Read::chain(FILE, &b"extra"[..]);
+        assert_eq!(gif_bytes(&mut growing, FILE.len() as u64).unwrap(), FILE);
+        assert_eq!(*growing.get_ref().1, b"extra");
+    }
+
+    #[test]
     fn frames_build_on_what_the_ones_before_left() {
         crate::decode::com_init();
         let mut gif = Gif::open(FILE.to_vec()).unwrap();
         let mut next = || {
-            let (i, stay) = gif.step([9, 9, 9]).unwrap();
+            let (i, _, stay) = gif.step([9, 9, 9]).unwrap();
             assert_eq!((i.w, i.h), (4, 2));
             let letter = |p: &[u8; 4]| match p { [0, 0, 255, 255] => 'r', [255, 0, 0, 255] => 'b', [0, 255, 0, 255] => 'g', [9, 9, 9, 255] => '.', _ => '?' };
             (i.bgra.as_chunks::<4>().0.iter().map(letter).collect::<String>(), stay.as_millis())

@@ -26,15 +26,41 @@ pub(crate) enum TopAction {
     Close,
 }
 
-/// Action on the floating selection toolbar (Icons + Labels).
+/// Grouped dropdown menus on the compact Photo selection toolbar.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum ToolGroup {
+    Shapes,
+    Privacy,
+}
+
+impl ToolGroup {
+    pub(crate) const fn tools(self) -> &'static [Tool] {
+        match self {
+            Self::Shapes => &[Tool::Rect, Tool::Ellipse, Tool::Arrow],
+            Self::Privacy => &[Tool::Blur, Tool::Redact],
+        }
+    }
+
+    pub(crate) const fn of(tool: Tool) -> Option<Self> {
+        match tool {
+            Tool::Rect | Tool::Ellipse | Tool::Arrow => Some(Self::Shapes),
+            Tool::Blur | Tool::Redact => Some(Self::Privacy),
+            Tool::Pen | Tool::Text => None,
+        }
+    }
+}
+
+/// Action on the floating selection toolbar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum SelAction {
     Tool(Tool),
+    Group(ToolGroup),
     Undo,
     Scroll,
     Pin,
     Edit,
     Save,
+    Upload,
     Ocr,
     Copy,
     Clear,
@@ -54,14 +80,6 @@ pub(crate) enum Handle {
     S,
     SW,
     W,
-}
-
-/// Active mouse drag state on the overlay.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum DragKind {
-    New(i32, i32),
-    Move { start: (i32, i32), orig: Rect },
-    Resize { handle: Handle, orig: Rect },
 }
 
 /// Axis-aligned pixel rectangle (right/bottom exclusive), in overlay-local coordinates.

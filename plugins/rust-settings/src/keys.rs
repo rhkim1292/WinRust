@@ -91,7 +91,7 @@ pub(super) unsafe fn press(hwnd: HWND, k: VIRTUAL_KEY) -> bool {
             let dial = match (part, a.pages.get(a.page).and_then(|p| p.rows.get(i))) {
                 (Some((overview::Part::Bright, _)), _) => Some(Dial::Bright),
                 (Some((overview::Part::Vol, _)), _) => Some(Dial::Sound(audio::Src::Out)),
-                (None, Some(Row::Slider(_, d))) => Some(*d),
+                (None, Some(Row::Slider(_, d, ..))) => Some(*d),
                 _ => None,
             };
             Some((i, part, dial, place(a, rc.right, i, a.scroll * a.dpi / 96)?))
@@ -101,7 +101,7 @@ pub(super) unsafe fn press(hwnd: HWND, k: VIRTUAL_KEY) -> bool {
         match (k, dial, part) {
             (VK_LEFT | VK_RIGHT, Some(dial), _) => {
                 if let Some(v) = dial.level() {
-                    dial.set((v + if k == VK_LEFT { -0.05 } else { 0.05 }).clamp(0.0, 1.0));
+                    dial.set((v + if k == VK_LEFT { -0.05 } else { 0.05 }).clamp(0.0, 1.0), false);
                     stale();
                 }
             }

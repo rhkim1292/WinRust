@@ -5,6 +5,7 @@ use super::*;
 
 thread_local! {
     pub(super) static BAR_WORK: Cell<(i32, i32, i32, i32)> = const { Cell::new((-1, -1, -1, -1)) }; // last work area reserved by place()
+    pub(super) static BAR_OWN_WORK: Cell<(i32, i32, i32, i32)> = const { Cell::new((-1, -1, -1, -1)) }; // same, with only topbar's own strip
     pub(super) static BAR_SCREEN: Cell<[i32; 4]> = const { Cell::new([0, 0, 0, 0]) }; // bar monitor when BAR_WORK was computed
     pub(super) static LAST_APPBAR: Cell<(u32, i32, i32, i32, i32)> = const { Cell::new((u32::MAX, 0, 0, 0, 0)) }; // last (edge, rect) sent via ABM_SETPOS
     pub(super) static DISPLAY_AT: Cell<u64> = const { Cell::new(0) }; // timestamp of last WM_DISPLAYCHANGE
@@ -13,18 +14,24 @@ thread_local! {
 
 /// Reserves a strip on the bar's screen edge so maximized windows stay clear of it.
 pub(super) unsafe fn place(hwnd: HWND) {
+    if hwnd.is_null() { return; } // startup's status refresh asks with BAR not stored yet: a null bar is no AppBar and must not shift the work area
     apply_opacity(hwnd);
+    if !explorer_appbar::enabled() && explorer_appbar::has_any() {
+        explorer_appbar::remove_all();
+        appbar_new(hwnd);
+    }
     let [mx, my, mr, mb] = barmon::rect();
-    let (cx, cy) = (mr - mx, mb - my);
+    let cy = mb - my;
+    let mon = [mx, my, mr, mb];
+    let edge = if vert() { if i18n::style::side() == i18n::style::Side::Left { workarea::Edge::Left } else { workarea::Edge::Right } } else if at_top() { workarea::Edge::Top } else { workarea::Edge::Bottom };
     // the bar has left another monitor: that monitor gets its whole work area back before the new one is reserved (one that
     // is unplugged or has another size now does not: its old size would go to the windows of the nearest monitor)
     let old = BAR_SCREEN.get();
-    if old[2] > old[0] && old != [mx, my, mr, mb] && barmon::all().iter().any(|m| m.1 == old) {
-        set_work_area(RECT { left: old[0], top: old[1], right: old[2], bottom: old[3] });
+    let old_own = BAR_OWN_WORK.get();
+    if old[2] > old[0] && old != mon && !explorer_appbar::manages_monitor(old) && barmon::all().iter().any(|m| m.1 == old) {
+        let r = tray::appbar::work_for(old, old);
+        set_work_area(RECT { left: r[0], top: r[1], right: r[2], bottom: r[3] });
     }
-    let mut ab: APPBARDATA = zeroed();
-    ab.cbSize = size_of::<APPBARDATA>() as u32;
-    ab.hWnd = hwnd;
     // the reserved strip: the bar itself plus the dock's gap under it
     // the dock reserves nothing: maximized windows take the whole screen and the dock floats over them, unless "Windows stop
     // above the floating dock" is on (#1604)
@@ -32,37 +39,23 @@ pub(super) unsafe fn place(hwnd: HWND) {
     // (or, with "full screen" chosen in Oxid's settings, floats over them: mac::fit_app then sizes the exceptions)
     let over = if mac_dock() { mac::floats() } else { dock() && opt(Opt::DockSpace) == 0 };
     let strip = workarea::strip(bar_h(), dock_gap(), i18n::style::autohide() || over);
-    if vert() {
-        let left = i18n::style::side() == i18n::style::Side::Left;
-        ab.uEdge = if left { ABE_LEFT } else { ABE_RIGHT };
-        ab.rc = if left { RECT { left: mx, top: my, right: mx + strip, bottom: my + cy } } else { RECT { left: mx + cx - strip, top: my, right: mx + cx, bottom: my + cy } };
-        SHAppBarMessage(ABM_QUERYPOS, &mut ab);
-        if left { ab.rc.left = mx + sane_edge(ab.rc.left - mx, cx) } else { ab.rc.right = mx + cx - sane_edge(mx + cx - ab.rc.right, cx) }
-        if left { ab.rc.right = ab.rc.left + strip } else { ab.rc.left = ab.rc.right - strip }
-    } else if at_top() {
-        ab.uEdge = ABE_TOP;
-        ab.rc = RECT { left: mx, top: my, right: mx + cx, bottom: my + strip };
-        SHAppBarMessage(ABM_QUERYPOS, &mut ab);
-        ab.rc.top = my + sane_edge(ab.rc.top - my, cy);
-        ab.rc.bottom = ab.rc.top + strip;
+    let (own, skip_spi) = if explorer_appbar::enabled() && strip > 0 {
+        explorer_appbar::sync_bar(hwnd, CALLBACK, mon, edge, strip)
+            .map(|rc| (explorer_appbar::work_excluding_bar(mon, edge, rc), true))
+            .unwrap_or_else(|| (legacy_appbar(hwnd, mon, edge, strip), false))
+    } else if explorer_appbar::enabled() {
+        (mon, explorer_appbar::remove(hwnd))
     } else {
-        ab.uEdge = ABE_BOTTOM;
-        ab.rc = RECT { left: mx, top: my + cy - strip, right: mx + cx, bottom: my + cy };
-        SHAppBarMessage(ABM_QUERYPOS, &mut ab);
-        ab.rc.bottom = my + cy - sane_edge(my + cy - ab.rc.bottom, cy);
-        ab.rc.top = ab.rc.bottom - strip;
-    }
-    let ab_key = (ab.uEdge, ab.rc.left, ab.rc.top, ab.rc.right, ab.rc.bottom);
-    if LAST_APPBAR.replace(ab_key) != ab_key {
-        SHAppBarMessage(ABM_SETPOS, &mut ab);
-    }
-    // No explorer (rs-shell / rust-explorer): nobody handles appbars, so set the work area ourselves. Without it maximized
-    // windows slide under the bar and, covering the whole monitor, count as "fullscreen" and hide the bar.
-    // Also with Explorer: it does not always honour the appbar when its own taskbar is hidden (#89).
-    let work = if vert() { if ab.uEdge == ABE_LEFT { RECT { left: ab.rc.right, top: my, right: mx + cx, bottom: my + cy } } else { RECT { left: mx, top: my, right: ab.rc.left, bottom: my + cy } } } else if at_top() { RECT { left: mx, top: ab.rc.bottom, right: mx + cx, bottom: my + cy } } else { RECT { left: mx, top: my, right: mx + cx, bottom: ab.rc.top } };
-    BAR_SCREEN.set([mx, my, mr, mb]);
+        (legacy_appbar(hwnd, mon, edge, strip), false)
+    };
+    let eff = tray::appbar::work_for(mon, own);
+    let work = RECT { left: eff[0], top: eff[1], right: eff[2], bottom: eff[3] };
+    BAR_SCREEN.set(mon);
+    BAR_OWN_WORK.set((own[0], own[1], own[2], own[3]));
     BAR_WORK.set((work.left, work.top, work.right, work.bottom));
-    set_work_area(work);
+    if !skip_spi {
+        set_work_area(work);
+    }
     let (x, w) = bar_x_w();
     round_bar(hwnd, w);
     mac_glass(hwnd);
@@ -76,6 +69,40 @@ pub(super) unsafe fn place(hwnd: HWND) {
     }
     InvalidateRect(hwnd, null(), 0);
     second::sync();
+    if old != mon || old_own != (own[0], own[1], own[2], own[3]) {
+        tray::appbar::notify_all();
+    }
+}
+
+/// Legacy `SHAppBarMessage` positioning (used when WinSnap is off or Explorer rejects direct registration).
+unsafe fn legacy_appbar(hwnd: HWND, mon: [i32; 4], edge: workarea::Edge, strip: i32) -> [i32; 4] {
+    let r = explorer_appbar::edge_rect(mon, edge, strip);
+    let mut ab = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: hwnd, uEdge: explorer_appbar::edge_code(edge), rc: RECT { left: r[0], top: r[1], right: r[2], bottom: r[3] }, ..zeroed() };
+    SHAppBarMessage(ABM_QUERYPOS, &mut ab);
+    let c = explorer_appbar::clamp_queried_rect(mon, edge, strip, [ab.rc.left, ab.rc.top, ab.rc.right, ab.rc.bottom]);
+    ab.rc = RECT { left: c[0], top: c[1], right: c[2], bottom: c[3] };
+    let ab_key = (ab.uEdge, c[0], c[1], c[2], c[3]);
+    if LAST_APPBAR.replace(ab_key) != ab_key { SHAppBarMessage(ABM_SETPOS, &mut ab); }
+    explorer_appbar::work_excluding_bar(mon, edge, c)
+}
+
+/// Base work area on `mon` with only WinRust's own bar strip subtracted (before third-party AppBars).
+pub(crate) unsafe fn own_work_for(mon: [i32; 4]) -> [i32; 4] {
+    if mon == BAR_SCREEN.get() {
+        if let Some(w) = cached_work(BAR_OWN_WORK.get()) {
+            return [w.left, w.top, w.right, w.bottom];
+        }
+    }
+    second::own_work_area(mon).unwrap_or(mon)
+}
+
+/// Recomputes and applies `mon`'s work area after a third-party AppBar changes or exits.
+pub(crate) unsafe fn apply_appbar_work(mon: [i32; 4]) {
+    let eff = tray::appbar::work_for(mon, own_work_for(mon));
+    if mon == BAR_SCREEN.get() {
+        BAR_WORK.set((eff[0], eff[1], eff[2], eff[3]));
+    }
+    set_work_area(RECT { left: eff[0], top: eff[1], right: eff[2], bottom: eff[3] });
 }
 
 /// The corners of a bar window `w` px wide, the main one or another monitor's.
@@ -86,7 +113,7 @@ pub(crate) unsafe fn round_bar(hwnd: HWND, w: i32) {
     // its smaller rounding and the shadow that comes with it showed as a faint second outline around the dock's ends.
     let corner: i32 = if mac() || (dock() && style().square()) { 1 } else if dock() { 2 } else { 0 }; // DWMWA_WINDOW_CORNER_PREFERENCE: square / round / default
     let dwm = DwmSetWindowAttribute(hwnd, 33, &corner as *const i32 as _, 4) == 0;
-    SetWindowRgn(hwnd, if dock() && !style().square() && !dwm { CreateRoundRectRgn(0, 0, w + 1, bar_h() + 1, bar_h(), bar_h()) } else { null_mut() }, 1);
+    SetWindowRgn(hwnd, if bar_needs_rgn(dock(), mac(), style().square(), dwm) { CreateRoundRectRgn(0, 0, w + 1, bar_h() + 1, bar_h(), bar_h()) } else { null_mut() }, 1);
 }
 
 /// The macOS style's frosted glass and hairline border on a bar or panel window, or neither in the other styles.
@@ -131,10 +158,6 @@ pub(super) unsafe fn set_work_area(mut want: RECT) {
     let mon = MonitorFromRect(&want, MONITOR_DEFAULTTONEAREST);
     GetMonitorInfoW(mon, &mut mi);
     let cur = mi.rcWork;
-    // the desktop icon list below keeps to our own bar, as `desk_icons::ensure` does
-    let own = want;
-    let [left, top, right, bottom] = appbar::clear(sides(mi.rcMonitor), sides(want));
-    want = RECT { left, top, right, bottom };
     let changed = (cur.left, cur.top, cur.right, cur.bottom) != (want.left, want.top, want.right, want.bottom);
     if changed {
         // SPIF_SENDCHANGE waits for every top-level window (took ~3 s, #94): set quietly and let a thread tell them
@@ -143,7 +166,7 @@ pub(super) unsafe fn set_work_area(mut want: RECT) {
     }
     // the desktop icon list too: with the bar on the top edge Explorer only keeps new icons (a file saved to the
     // Desktop) inside the work area when it knows it, otherwise they land behind the bar
-    desk_icons::apply(own);
+    desk_icons::apply(want);
     let refit_all = DISPLAY_AT.get() != 0 && now_ms().saturating_sub(DISPLAY_AT.get()) < 2500;
     if changed || refit_all {
         let wf = WorkFit { mon, screen: mi.rcMonitor, old: cur, want, refit_all };
@@ -170,15 +193,6 @@ unsafe fn send_work_area_notice(to: HWND) -> bool {
     SendMessageTimeoutW(to, WM_SETTINGCHANGE, SPI_SETWORKAREA as usize, 0, SMTO_ABORTIFHUNG, 200, null_mut()) != 0
 }
 
-fn sides(r: RECT) -> [i32; 4] {
-    [r.left, r.top, r.right, r.bottom]
-}
-
-/// What our own bar leaves of the monitor `m`: all of it where there is none, or one that reserves nothing.
-pub(super) unsafe fn own_work(m: [i32; 4]) -> [i32; 4] {
-    if m == BAR_SCREEN.get() { cached_work(BAR_WORK.get()).map_or(m, sides) } else { second::reserved_work_area(m).unwrap_or(m) }
-}
-
 fn cached_work((left, top, right, bottom): (i32, i32, i32, i32)) -> Option<RECT> {
     (left < right && top < bottom).then_some(RECT { left, top, right, bottom })
 }
@@ -191,7 +205,9 @@ pub(super) unsafe fn fix_work_area_drift(hwnd: HWND) {
         place(hwnd);
         return;
     }
-    if let Some(want) = cached_work(BAR_WORK.get()) {
+    if explorer_appbar::manages_hwnd(hwnd) {
+        if main_work_pair().is_some() { explorer_appbar::invalidate_pos(hwnd); place(hwnd); return; }
+    } else if let Some(want) = cached_work(BAR_WORK.get()) {
         set_work_area(want);
     }
     // the other monitors too: after a restart Explorer's hidden secondary taskbars gave their strips back after our bars
@@ -199,24 +215,48 @@ pub(super) unsafe fn fix_work_area_drift(hwnd: HWND) {
     second::repair_work_areas();
 }
 
-/// Explorer and display changes can reset the work area after the bar has already claimed its edge.
-pub(super) unsafe fn work_area_drifted() -> bool {
-    if appbar::settling() {
-        return false; // another program's bar just changed its strip: appbar.rs sets the work area in a moment
-    }
-    let Some(want) = cached_work(BAR_WORK.get()) else { return false };
+unsafe fn main_work_pair() -> Option<([i32; 4], [i32; 4])> {
+    let want = cached_work(BAR_WORK.get())?;
     let mut mi: MONITORINFO = zeroed();
     mi.cbSize = size_of::<MONITORINFO>() as u32;
-    let hmon = MonitorFromRect(&want, MONITOR_DEFAULTTONEAREST);
-    let main = (GetMonitorInfoW(hmon, &mut mi) != 0)
-        .then(|| (appbar::clear(sides(mi.rcMonitor), sides(want)), sides(mi.rcWork)));
-    second::drifted(main) // and every other monitor: a fullscreen app can reset one without touching the bar's (#601)
+    if GetMonitorInfoW(MonitorFromRect(&want, MONITOR_DEFAULTTONEAREST), &mut mi) == 0 { return None; }
+    let cur = [mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom];
+    if explorer_appbar::manages_hwnd(BAR.load(Relaxed) as HWND) {
+        let own = cached_work(BAR_OWN_WORK.get()).map_or([want.left, want.top, want.right, want.bottom], |r| [r.left, r.top, r.right, r.bottom]);
+        return (!explorer_appbar::strip_intact(BAR_SCREEN.get(), own, cur)).then_some((own, cur));
+    }
+    Some(([want.left, want.top, want.right, want.bottom], cur))
+}
+
+/// Explorer and display changes can reset the work area after the bar has already claimed its edge.
+pub(super) unsafe fn work_area_drifted() -> bool {
+    // another program's bar just gave up its strip: the work area is behind on purpose for a moment
+    if tray::appbar::settling() || cached_work(BAR_WORK.get()).is_none() { return false; }
+    second::drifted(main_work_pair()) // and every other monitor: a fullscreen app can reset one without touching the bar's (#601)
 }
 
 /// Explorer can insist on its own work area and answer every correction with another change: maximized windows then
-/// resized without end (#312). Three corrections a minute, then Explorer's answer stays until the minute is over.
-pub(super) fn drift_gate((start, n): (u64, u32), now: u64) -> ((u64, u32), bool) {
-    if n == 0 || now.saturating_sub(start) > 60_000 { ((now, 1), true) } else { ((start, n.min(3) + 1), n < 3) }
+/// resized without end (#312). Allow an initial burst of three corrections, then back off (3 s, 10 s, 30 s, 60 s) so
+/// transient bursts recover within seconds (#3446) while a lasting fight still cannot resize windows without end.
+pub(super) fn drift_gate((last, n): (u64, u32), now: u64) -> ((u64, u32), bool) {
+    let elapsed = now.saturating_sub(last);
+    if n == 0 || elapsed > 60_000 {
+        return ((now, 1), true);
+    }
+    if n < 3 {
+        return ((now, n + 1), true);
+    }
+    let wait = match n {
+        3 => 3_000,
+        4 => 10_000,
+        5 => 30_000,
+        _ => 60_000,
+    };
+    if elapsed >= wait {
+        ((now, n.saturating_add(1).min(6)), true)
+    } else {
+        ((last, n), false)
+    }
 }
 
 pub(super) unsafe fn may_fix_drift() -> bool {
@@ -230,15 +270,16 @@ pub(super) fn reset_drift_gate() {
 }
 
 /// Clears stale drift-correction counts once the work area has stayed intact for 10 s
-/// (so isolated resets minutes apart do not accumulate into a 60 s lockout).
+/// (so isolated resets minutes apart do not accumulate into a long backoff).
 pub(super) unsafe fn note_work_area_healthy() {
-    let (start, n) = DRIFT_GATE.get();
-    if n > 0 && n < 3 && now_ms().saturating_sub(start) >= 10_000 {
+    let (last, n) = DRIFT_GATE.get();
+    if n > 0 && now_ms().saturating_sub(last) >= 10_000 {
         DRIFT_GATE.set((0, 0));
     }
 }
 
 
+pub(crate) mod explorer_appbar;
 mod fit;
 mod unlock;
 
@@ -248,11 +289,38 @@ pub(crate) use fit::{clamp_rect, fit_normal, fit_restored, keep_maximized_clear_
 #[cfg(test)]
 pub(crate) use fit::{frame_overhang, maximized_rect, trim_reserved_edges};
 
+/// Whether the bar window needs a 1-bit Win10 region fallback for rounded corners (Oxid glass cuts its own per-pixel alpha corners).
+fn bar_needs_rgn(dock: bool, mac: bool, square: bool, dwm: bool) -> bool {
+    dock && !mac && !square && !dwm
+}
+
 #[cfg(test)]
 #[test]
 fn negative_monitor_coordinates_are_not_an_empty_reservation() {
     assert!(cached_work((-1920, 40, 0, 1080)).is_some());
     assert!(cached_work((-1, -1, -1, -1)).is_none());
+    assert!(!bar_needs_rgn(true, true, false, false)); // Oxid glass never clips via SetWindowRgn on Win10
+    assert!(bar_needs_rgn(true, false, false, false)); // non-glass floating dock on Win10 still uses region fallback
+    assert!(!bar_needs_rgn(true, false, false, true)); // Win11 uses DWM corner preference
+}
+
+#[cfg(test)]
+#[test]
+fn drift_gate_recovers_after_burst_and_backs_off_on_sustained_fight() {
+    let mut g = (0, 0);
+    let step = |g: &mut (u64, u32), t: u64| { let (next, ok) = drift_gate(*g, t); *g = next; ok };
+    // Four resets in < 1 s: first 3 pass, 4th is gated
+    assert_eq!([100, 400, 700, 900].map(|t| step(&mut g, t)), [true, true, true, false]);
+    // Still gated before 3 s, then allowed at +3 s (recovers in seconds instead of 60 s, #3446)
+    assert!(!step(&mut g, 3_699));
+    assert!(step(&mut g, 3_700));
+    // Sustained fight backs off: 10 s, then 30 s, then 60 s (#312)
+    assert!(!step(&mut g, 13_699));
+    assert!(step(&mut g, 13_700));
+    assert!(!step(&mut g, 43_699));
+    assert!(step(&mut g, 43_700));
+    assert!(!step(&mut g, 103_699));
+    assert!(step(&mut g, 103_700));
 }
 
 #[cfg(test)]

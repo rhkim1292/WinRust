@@ -14,12 +14,17 @@ pub(super) unsafe fn content_width(dc: HDC, f: HFONT, parts: &[Part]) -> i32 {
 
 /// Paints `parts` centred in `r`; `pill` is the colour under them (a shape cut out of another is cut in it).
 pub(super) unsafe fn pill(dc: HDC, f: HFONT, parts: &[Part], r: RECT, pill: u32) {
+    pill_colors(dc, f, parts, r, pill, bar_ink());
+}
+
+/// `pill` with an explicit `ink` for the texts and shapes: the bar's pills use its text colour, the island's row
+/// its own light one.
+pub(super) unsafe fn pill_colors(dc: HDC, f: HFONT, parts: &[Part], r: RECT, pill: u32, ink: u32) {
     let (pos, w) = layout(parts, |t| text_size(dc, f, t).0, sc);
     let x0 = r.left + (r.right - r.left - w) / 2;
     let mid = (r.top + r.bottom) / 2;
-    let ink = bar_ink();
     let track = mix(pill, ink, 0.16);
-    let older = mix(pill, ink, 0.55); // past graph bars: the theme's text, softened (an accent may be as dim as the track)
+    let older = mix(pill, ink, 0.55); // past graph bars: the text colour, softened (an accent may be as dim as the track)
     SelectObject(dc, f);
     for (part, &(dx, w)) in parts.iter().zip(&pos) {
         let x = x0 + dx;
@@ -42,15 +47,15 @@ pub(super) unsafe fn pill(dc: HDC, f: HFONT, parts: &[Part], r: RECT, pill: u32)
                 }
             }
             Part::Ring(v) => ring(dc, x as f32 + w as f32 / 2.0, mid as f32, w as f32, *v, track, ink),
-            Part::Battery(v, charging) => battery(dc, x, mid, *v, *charging, pill),
+            Part::Battery(v, charging) => battery(dc, x, mid, *v, *charging, pill, ink),
             Part::Icon(i) => icon(dc, *i, x as f32, mid as f32, w as f32, ink, pill),
         }
     }
 }
 
 /// A battery like the bar's own: outline, the charge, the nub; a bolt over it while charging.
-unsafe fn battery(dc: HDC, x: i32, mid: i32, pct: u8, charging: bool, pill: u32) {
-    let col = battery_color(pct as i32, charging, false, bar_ink());
+unsafe fn battery(dc: HDC, x: i32, mid: i32, pct: u8, charging: bool, pill: u32, ink: u32) {
+    let col = battery_color(pct as i32, charging, false, ink);
     let (bw, bh) = (sc(22), sc(11));
     let by = mid - bh / 2;
     fill(dc, RECT { left: x, top: by, right: x + bw, bottom: by + bh }, col, sc(4));
@@ -63,7 +68,7 @@ unsafe fn battery(dc: HDC, x: i32, mid: i32, pct: u8, charging: bool, pill: u32)
             let (s, cx, top) = (sc(15) as f32, (x + bw / 2) as f32, mid as f32 - sc(15) as f32 / 2.0);
             let pts = [(0.6, 0.0), (0.0, 0.6), (0.4, 0.6), (0.3, 1.0), (1.0, 0.4), (0.6, 0.4), (0.8, 0.0)].map(|(a, b)| (cx - s * 0.33 + s * 0.66 * a, top + s * b));
             cv.poly(pill, &pts, sc(1) as f32);
-            cv.poly(bar_ink(), &pts, 0.0);
+            cv.poly(ink, &pts, 0.0);
         }
     }
 }
