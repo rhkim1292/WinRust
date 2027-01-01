@@ -16,6 +16,7 @@ pub(crate) struct KeepOpen {
     pub(crate) switcher_open: bool,     // Task View / Alt+Tab grid (SWWND)
     pub(crate) settings_open: bool,     // Bar Settings window
     pub(crate) dragging: bool,          // Active taskbar button or tray icon drag
+    pub(crate) finger: bool,            // Called or tapped with a finger a moment ago
 }
 
 impl KeepOpen {
@@ -30,6 +31,7 @@ impl KeepOpen {
             || self.switcher_open
             || self.settings_open
             || self.dragging
+            || self.finger
     }
 }
 
@@ -191,6 +193,7 @@ pub(crate) unsafe fn pointer_over_secondary_popup(bar: HWND, mon: windows_sys::W
 pub(crate) unsafe fn primary_keep_open(pt: POINT, pointer_over_bar: bool) -> KeepOpen {
     let hmon = crate::barmon::hmon();
     let sw = SWWND.get();
+    let (pointer_over_bar, finger) = touch_edge::holds(pt, pointer_over_bar);
     KeepOpen {
         attention: attention_on_bar(0),
         pointer_over_bar,
@@ -202,6 +205,7 @@ pub(crate) unsafe fn primary_keep_open(pt: POINT, pointer_over_bar: bool) -> Kee
         switcher_open: SWITCHING.load(Relaxed) || (!sw.is_null() && IsWindowVisible(sw) != 0),
         settings_open: settings::is_open(),
         dragging: BUTTON_DRAG.with_borrow(|d| d.is_some()) || TRAY_DRAG.with_borrow(|d| d.is_some()),
+        finger,
     }
 }
 

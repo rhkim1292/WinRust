@@ -190,6 +190,7 @@ pub(crate) unsafe fn fs_update(hwnd: HWND) {
     if changed || should_reveal_autohide(desk, fs, BAR_P.get(), IsWindowVisible(hwnd) != 0, bar_sliding()) {
         bar_anim(hwnd);
     }
+    touch_edge::sync();
     if FULLSCREEN.swap(fs, Relaxed) != fs {
         island::wake(); // hides over a fullscreen app, comes back after it
         notify_ui::on_fullscreen(fs);

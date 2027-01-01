@@ -54,6 +54,7 @@ pub(super) unsafe fn edge_watch(hwnd: HWND) {
     if !hides || FULLSCREEN.load(Relaxed) {
         KillTimer(hwnd, 44);
         EDGE.set((false, delay)); // fs_update starts it again
+        touch_edge::sync();
         return;
     }
     let mut pt = POINT { x: 0, y: 0 };
@@ -74,6 +75,7 @@ pub(super) unsafe fn edge_watch(hwnd: HWND) {
         bar_anim(hwnd);
         bar_step(hwnd); // the first step now, not a timer tick later
     }
+    touch_edge::sync();
     let ms = edge_ms(dist, BAR_P.get() > 0.0);
     if EDGE_MS.replace(ms) != ms {
         SetTimer(hwnd, 44, ms, None);
